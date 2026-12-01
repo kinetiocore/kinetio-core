@@ -121,7 +121,7 @@
             window.closeModal = function() { document.getElementById('modalNuevoCliente').classList.remove('show'); document.getElementById('formNuevoCliente').reset(); };
             document.getElementById('formNuevoCliente').addEventListener('submit', async function(e) { e.preventDefault(); const { data: { user } } = await supabaseClient.auth.getUser(); const data = { id_tenant: currentTenantId, razon_social: document.getElementById('razonSocial').value.trim(), nombre_fantasia: document.getElementById('nombreFantasia').value.trim(), ruc_dni: document.getElementById('rucDni').value.trim(), estado: document.getElementById('estado').value, valor_estimado: parseFloat(document.getElementById('valorEstimado').value) || 0, id_usuario_creador: user.id }; try { const { error } = await supabaseClient.from('companies').insert([data]); if (error) throw error; closeModal(); await loadClientes(); alert('✅ Cliente creado exitosamente'); } catch (error) { alert('❌ Error: ' + error.message); } });
             window.verCliente = function(id) { window.location.href = 'cliente-ficha.html?id=' + id; };
-            window.editarCliente = function(id) { alert('Función "Editar Cliente" en desarrollo. ID: ' + id); };
+            window.editarCliente = function(id) { window.location.href = 'cliente-ficha.html?id=' + id; };
             window.logout = async function() { await supabaseClient.auth.signOut(); localStorage.removeItem('kinetio_user'); window.location.href = 'index.html'; };
         })();
     </script>
