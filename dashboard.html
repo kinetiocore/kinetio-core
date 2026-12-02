@@ -7,361 +7,216 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: 'Segoe UI', system-ui, sans-serif;
-            background: #F4F7F6;
-            color: #2D3748;
-        }
-        .sidebar {
-            width: 250px;
-            background: white;
-            border-right: 1px solid #E2E8F0;
-            padding: 20px;
-            position: fixed;
-            height: 100vh;
-            overflow-y: auto;
-        }
-        .sidebar-logo {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid #E2E8F0;
-        }
-        .sidebar-logo-icon {
-            width: 40px; height: 40px;
-            background: linear-gradient(135deg, #4A90E2, #50E3C2);
-            border-radius: 8px;
-            display: flex; align-items: center; justify-content: center;
-            color: white; font-weight: 800; font-size: 20px;
-        }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F4F7F6; color: #2D3748; }
+        .sidebar { width: 250px; background: white; border-right: 1px solid #E2E8F0; padding: 20px; position: fixed; height: 100vh; overflow-y: auto; }
+        .sidebar-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #E2E8F0; }
+        .sidebar-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 20px; }
         .sidebar-logo-text { font-weight: 700; color: #2D3748; }
         .sidebar-menu { list-style: none; }
-        .sidebar-menu li {
-            padding: 12px 16px;
-            margin-bottom: 5px;
-            border-radius: 8px;
-            color: #718096;
-            cursor: pointer;
-            font-size: 14px;
-            transition: all 0.2s;
-        }
+        .sidebar-menu li { padding: 12px 16px; margin-bottom: 5px; border-radius: 8px; color: #718096; cursor: pointer; font-size: 14px; transition: all 0.2s; }
         .sidebar-menu li:hover { background: #EBF4FF; color: #4A90E2; }
         .sidebar-menu li.active { background: #4A90E2; color: white; }
         .main { margin-left: 250px; padding: 30px; }
-        .topbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 30px;
-        }
+        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
         .topbar h1 { font-size: 28px; color: #2D3748; }
-        .user-info {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: white;
-            padding: 8px 16px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
-        .user-avatar {
-            width: 32px; height: 32px;
-            background: linear-gradient(135deg, #4A90E2, #50E3C2);
-            border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            color: white; font-weight: 700; font-size: 14px;
-        }
-        .logout-btn {
-            background: #E53E3E;
-            color: white;
-            border: none;
-            padding: 8px 16px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 13px;
-            margin-left: 10px;
-        }
+        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; }
+        .logout-btn { background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px; }
         .logout-btn:hover { background: #C53030; }
-        .metrics-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-        .metric-card {
-            background: white;
-            padding: 24px;
-            border-radius: 12px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            border-left: 4px solid #4A90E2;
-        }
-        .metric-card.green { border-left-color: #38A169; }
-        .metric-card.orange { border-left-color: #DD6B20; }
-        .metric-card.purple { border-left-color: #805AD5; }
-        .metric-label {
-            font-size: 13px;
-            color: #718096;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 8px;
-        }
-        .metric-value {
-            font-size: 32px;
-            font-weight: 700;
-            color: #2D3748;
-        }
-        .metric-sub {
-            font-size: 12px;
-            color: #718096;
-            margin-top: 5px;
-        }
-        .table-container {
-            background: white;
-            border-radius: 12px;
-            padding: 24px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
-        .table-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-        }
+        
+        /* Métricas de ingresos */
+        .revenue-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .revenue-card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative; overflow: hidden; }
+        .revenue-card::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 4px; }
+        .revenue-card.real::before { background: linear-gradient(90deg, #38A169, #50E3C2); }
+        .revenue-card.potencial::before { background: linear-gradient(90deg, #4A90E2, #805AD5); }
+        .revenue-card.prueba::before { background: linear-gradient(90deg, #DD6B20, #F6AD55); }
+        .revenue-card.vencido::before { background: linear-gradient(90deg, #E53E3E, #FC8181); }
+        .revenue-label { font-size: 12px; color: #718096; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+        .revenue-value { font-size: 32px; font-weight: 700; color: #2D3748; }
+        .revenue-sub { font-size: 12px; color: #718096; margin-top: 5px; }
+        .revenue-icon { position: absolute; top: 20px; right: 20px; font-size: 24px; opacity: 0.3; }
+        
+        /* Pipeline de tenants */
+        .pipeline-section { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
+        .pipeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .pipeline-header h2 { font-size: 20px; color: #2D3748; }
+        .pipeline-board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; }
+        .pipeline-stage { min-width: 200px; background: #F7FAFC; border-radius: 8px; padding: 12px; }
+        .pipeline-stage-header { font-weight: 700; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 2px solid #E2E8F0; display: flex; justify-content: space-between; }
+        .pipeline-count { background: #4A90E2; color: white; padding: 2px 8px; border-radius: 10px; font-size: 11px; }
+        .pipeline-card { background: white; padding: 10px; border-radius: 6px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); cursor: pointer; border-left: 3px solid #4A90E2; }
+        .pipeline-card:hover { transform: translateX(2px); box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
+        .pipeline-card-title { font-weight: 600; font-size: 13px; color: #2D3748; margin-bottom: 4px; }
+        .pipeline-card-value { font-size: 12px; color: #38A169; font-weight: 700; }
+        .pipeline-card-vendedor { font-size: 11px; color: #718096; margin-top: 4px; }
+        
+        /* Tabla de tenants */
+        .table-container { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .table-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         .table-header h2 { font-size: 20px; color: #2D3748; }
-        .btn-primary {
-            background: linear-gradient(135deg, #4A90E2, #50E3C2);
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 8px;
-            cursor: pointer;
-            font-weight: 600;
-            font-size: 14px;
-        }
+        .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
         .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
         table { width: 100%; border-collapse: collapse; }
-        th {
-            background: #F7FAFC;
-            padding: 12px;
-            text-align: left;
-            font-size: 12px;
-            text-transform: uppercase;
-            color: #718096;
-            font-weight: 600;
-            border-bottom: 2px solid #E2E8F0;
-        }
-        td {
-            padding: 14px 12px;
-            border-bottom: 1px solid #E2E8F0;
-            font-size: 14px;
-        }
-        .badge {
-            display: inline-block;
-            padding: 4px 10px;
-            border-radius: 12px;
-            font-size: 11px;
-            font-weight: 600;
-        }
+        th { background: #F7FAFC; padding: 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #718096; font-weight: 600; border-bottom: 2px solid #E2E8F0; }
+        td { padding: 14px 12px; border-bottom: 1px solid #E2E8F0; font-size: 14px; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; }
         .badge-success { background: #C6F6D5; color: #22543D; }
         .badge-warning { background: #FEFCBF; color: #744210; }
         .badge-danger { background: #FED7D7; color: #C53030; }
         .badge-info { background: #BEE3F8; color: #2C5282; }
-        .action-btn {
-            background: none;
-            border: 1px solid #E2E8F0;
-            padding: 6px 12px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 12px;
-            margin-right: 5px;
-        }
+        .badge-gray { background: #E2E8F0; color: #4A5568; }
+        .action-btn { background: none; border: 1px solid #E2E8F0; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-right: 5px; }
         .action-btn:hover { background: #F7FAFC; }
-        .empty-state {
-            text-align: center;
-            padding: 60px 20px;
-            color: #718096;
-        }
+        .empty-state { text-align: center; padding: 60px 20px; color: #718096; }
         .empty-state-icon { font-size: 48px; margin-bottom: 15px; }
-        @media (max-width: 768px) {
-            .sidebar { display: none; }
-            .main { margin-left: 0; }
-            .metrics-grid { grid-template-columns: 1fr; }
-        }
+        .alert-box { background: #FFF5F5; border-left: 4px solid #E53E3E; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .alert-box h3 { color: #C53030; font-size: 14px; margin-bottom: 8px; }
+        .alert-box ul { margin-left: 20px; font-size: 13px; color: #742A2A; }
+        .alert-box li { margin-bottom: 4px; }
+        .vendedor-select { padding: 6px 10px; border: 1px solid #E2E8F0; border-radius: 6px; font-size: 12px; cursor: pointer; }
+        .vendedor-select:hover { border-color: #4A90E2; }
+        @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } .revenue-grid { grid-template-columns: 1fr; } .pipeline-board { flex-direction: column; } .pipeline-stage { min-width: 100%; } }
     </style>
 </head>
 <body>
     <div class="sidebar">
-        <div class="sidebar-logo">
-            <div class="sidebar-logo-icon">K</div>
-            <div class="sidebar-logo-text">Kinetio Core</div>
-        </div>
+        <div class="sidebar-logo"><div class="sidebar-logo-icon">K</div><div class="sidebar-logo-text">Kinetio Core</div></div>
         <ul class="sidebar-menu">
             <li class="active" onclick="window.location.href='dashboard.html'">📊 Dashboard</li>
-            <li onclick="window.location.href='clientes.html'">🏢 Clientes</li>
-            <li onclick="window.location.href='pipeline.html'">🔄 Pipeline</li>
+            <li onclick="window.location.href='tenants.html'">🏢 Tenants</li>
+            <li onclick="window.location.href='clientes.html'">👤 CRM Clientes</li>
+            <li onclick="window.location.href='pipeline.html'">🔄 Pipeline CRM</li>
             <li onclick="window.location.href='calendario.html'">📅 Calendario</li>
-            <li onclick="window.location.href='usuarios.html'">👥 Usuarios</li>
+            <li onclick="window.location.href='usuarios.html'">👥 Mi Equipo</li>
             <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
         </ul>
     </div>
-    
     <div class="main">
         <div class="topbar">
             <h1>Torre de Control</h1>
             <div class="user-info">
                 <div class="user-avatar" id="userAvatar">F</div>
-                <div>
-                    <div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div>
-                    <div style="font-size: 11px; color: #718096;" id="userRole">-</div>
-                </div>
+                <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
                 <button class="logout-btn" onclick="logout()">Salir</button>
             </div>
         </div>
-        
-        <div class="metrics-grid">
-            <div class="metric-card">
-                <div class="metric-label">Tenants Activos</div>
-                <div class="metric-value" id="metricTenants">-</div>
-                <div class="metric-sub">Empresas usando Kinetio</div>
-            </div>
-            <div class="metric-card green">
-                <div class="metric-label">Usuarios Totales</div>
-                <div class="metric-value" id="metricUsers">-</div>
-                <div class="metric-sub">En todos los tenants</div>
-            </div>
-            <div class="metric-card orange">
-                <div class="metric-label">Almacenamiento</div>
-                <div class="metric-value" id="metricStorage">-</div>
-                <div class="metric-sub">Usado / Disponible</div>
-            </div>
-            <div class="metric-card purple">
-                <div class="metric-label">MRR</div>
-                <div class="metric-value" id="metricMRR">-</div>
-                <div class="metric-sub">Ingreso mensual recurrente</div>
-            </div>
+        <div id="alertContainer"></div>
+        <div class="revenue-grid">
+            <div class="revenue-card real"><div class="revenue-icon">💰</div><div class="revenue-label">MRR Real</div><div class="revenue-value" id="mrrReal">S/ 0</div><div class="revenue-sub" id="mrrRealSub">Tenants pagando</div></div>
+            <div class="revenue-card potencial"><div class="revenue-icon">📈</div><div class="revenue-label">Potencial Total</div><div class="revenue-value" id="mrrPotencial">S/ 0</div><div class="revenue-sub" id="mrrPotencialSub">Si todos pagaran</div></div>
+            <div class="revenue-card prueba"><div class="revenue-icon">🧪</div><div class="revenue-label">En Prueba</div><div class="revenue-value" id="mrrPrueba">S/ 0</div><div class="revenue-sub" id="mrrPruebaSub">Valor no confirmado</div></div>
+            <div class="revenue-card vencido"><div class="revenue-icon">⚠️</div><div class="revenue-label">Por Vencer</div><div class="revenue-value" id="mrrVencidos">0</div><div class="revenue-sub" id="mrrVencidosSub">Pruebas que expiran</div></div>
         </div>
-        
+        <div class="pipeline-section">
+            <div class="pipeline-header"><h2>🔄 Pipeline Comercial de Tenants</h2><button class="btn-primary" onclick="window.location.href='tenants.html'">+ Nuevo Tenant</button></div>
+            <div class="pipeline-board" id="pipelineBoard"></div>
+        </div>
         <div class="table-container">
-            <div class="table-header">
-                <h2>🏢 Tenants Registrados</h2>
-                <button class="btn-primary" onclick="alert('Función próxima: crear nuevo tenant')">+ Nuevo Tenant</button>
-            </div>
-            <div id="tenantsTableContainer">
-                <div class="empty-state">
-                    <div class="empty-state-icon">🔄</div>
-                    <div>Cargando tenants...</div>
-                </div>
-            </div>
+            <div class="table-header"><h2>🏢 Todos los Tenants</h2></div>
+            <div id="tenantsTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando tenants...</div></div></div>
         </div>
     </div>
-
     <script>
         (function() {
             'use strict';
-            
-            if (typeof window.supabase === 'undefined') {
-                alert('Error: No se pudo cargar Supabase.');
-                window.location.href = 'index.html';
-                return;
-            }
-            
+            if (typeof window.supabase === 'undefined') { alert('Error: No se pudo cargar Supabase.'); window.location.href = 'index.html'; return; }
             const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
             const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
             const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-            
-            supabaseClient.auth.getSession().then(({ data: { session } }) => {
-                if (!session) {
-                    window.location.href = 'index.html';
-                } else {
-                    loadDashboard();
-                }
+            let currentTenantId = null, currentUserId = null, currentUserRole = null, allTenants = [], allUsers = [];
+            const precios = { basico: 79, pro: 149, enterprise: 349 };
+            const etapasComerciales = [
+                { id: 'prospecto', nombre: 'Prospecto', color: '#A0AEC0' },
+                { id: 'contactado', nombre: 'Contactado', color: '#4A90E2' },
+                { id: 'reunion', nombre: 'Reunión', color: '#50E3C2' },
+                { id: 'cotizacion', nombre: 'Cotización', color: '#DD6B20' },
+                { id: 'negociacion', nombre: 'Negociación', color: '#805AD5' },
+                { id: 'ganado', nombre: 'Ganado ✅', color: '#38A169' },
+                { id: 'perdido', nombre: 'Perdido', color: '#E53E3E' }
+            ];
+            supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
+                if (!session) { window.location.href = 'index.html'; return; }
+                await loadUserProfile();
+                if (currentUserRole !== 'super_admin') { alert('⛔ Este dashboard es solo para Super Admin.'); window.location.href = 'clientes.html'; return; }
+                await loadUsers();
+                await loadTenants();
+                renderAll();
             });
-            
-            async function loadDashboard() {
-                try {
-                    const { data: { user } } = await supabaseClient.auth.getUser();
-                    const { data: profile } = await supabaseClient
-                        .from('profiles')
-                        .select('*')
-                        .eq('id', user.id)
-                        .single();
-                    
-                    if (profile) {
-                        document.getElementById('userName').textContent = profile.nombre_completo;
-                        document.getElementById('userRole').textContent = profile.rol;
-                        document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase();
-                    }
-                    
-                    const { data: tenants, error } = await supabaseClient
-                        .from('tenants')
-                        .select('*')
-                        .order('fecha_creacion', { ascending: false });
-                    
-                    if (error) throw error;
-                    
-                    const tenantsActivos = tenants.filter(t => t.estado === 'activo').length;
-                    document.getElementById('metricTenants').textContent = tenantsActivos;
-                    
-                    const precios = { basico: 79, pro: 149, enterprise: 349 };
-                    const mrr = tenants.reduce((sum, t) => sum + (precios[t.plan] || 0), 0);
-                    document.getElementById('metricMRR').textContent = 'S/ ' + mrr;
-                    
-                    const storageUsado = tenants.reduce((sum, t) => sum + (t.almacenamiento_usado || 0), 0);
-                    const storageGB = (storageUsado / 1073741824).toFixed(2);
-                    document.getElementById('metricStorage').textContent = storageGB + ' GB';
-                    
-                    document.getElementById('metricUsers').textContent = tenants.length;
-                    
-                    renderTenantsTable(tenants);
-                    
-                } catch (error) {
-                    console.error('Error cargando dashboard:', error);
-                    document.getElementById('tenantsTableContainer').innerHTML = 
-                        '<div class="empty-state"><div class="empty-state-icon">❌</div><div>Error: ' + error.message + '</div></div>';
-                }
+            async function loadUserProfile() {
+                try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); currentTenantId = profile.id_tenant; currentUserRole = profile.rol; } }
+                catch (error) { console.error('Error cargando perfil:', error); }
             }
-            
-            function renderTenantsTable(tenants) {
+            async function loadUsers() {
+                try { const { data } = await supabaseClient.from('profiles').select('id, nombre_completo').eq('id_tenant', currentTenantId); allUsers = data || []; }
+                catch (error) { console.error('Error cargando usuarios:', error); }
+            }
+            async function loadTenants() {
+                try { const { data, error } = await supabaseClient.from('tenants').select('*').order('fecha_creacion', { ascending: false }); if (error) throw error; allTenants = data || []; }
+                catch (error) { console.error('Error cargando tenants:', error); }
+            }
+            function renderAll() { renderRevenue(); renderPipeline(); renderTenantsTable(); renderAlerts(); }
+            function renderRevenue() {
+                const pagando = allTenants.filter(t => t.estado_pago === 'al_dia' && t.estado === 'activo');
+                const enPrueba = allTenants.filter(t => t.estado_pago === 'prueba');
+                const mrrReal = pagando.reduce((sum, t) => sum + (precios[t.plan] || 0), 0);
+                const mrrPotencial = allTenants.filter(t => t.estado === 'activo').reduce((sum, t) => sum + (precios[t.plan] || 0), 0);
+                const valorPrueba = enPrueba.reduce((sum, t) => sum + (precios[t.plan] || 0), 0);
+                const ahora = new Date();
+                const porVencer = enPrueba.filter(t => { const fin = new Date(t.fecha_fin_prueba); return fin && (fin - ahora) < 7 * 24 * 60 * 60 * 1000 && fin > ahora; });
+                document.getElementById('mrrReal').textContent = 'S/ ' + mrrReal;
+                document.getElementById('mrrRealSub').textContent = pagando.length + ' tenant(s) pagando';
+                document.getElementById('mrrPotencial').textContent = 'S/ ' + mrrPotencial;
+                document.getElementById('mrrPotencialSub').textContent = 'Si todos convirtieran';
+                document.getElementById('mrrPrueba').textContent = 'S/ ' + valorPrueba;
+                document.getElementById('mrrPruebaSub').textContent = enPrueba.length + ' en prueba (S/ 0 actual)';
+                document.getElementById('mrrVencidos').textContent = porVencer.length;
+                document.getElementById('mrrVencidosSub').textContent = 'Pruebas que expiran pronto';
+            }
+            function renderPipeline() {
+                const board = document.getElementById('pipelineBoard');
+                board.innerHTML = etapasComerciales.map(etapa => {
+                    const tenantsEtapa = allTenants.filter(t => (t.etapa_comercial || 'ganado') === etapa.id);
+                    const cardsHtml = tenantsEtapa.length === 0 ? '<div style="text-align:center; padding:20px; color:#A0AEC0; font-size:12px;">Sin tenants</div>' : tenantsEtapa.map(t => {
+                        const vendedor = allUsers.find(u => u.id === t.id_vendedor_asignado);
+                        const valor = t.valor_estimado || (precios[t.plan] || 0);
+                        return '<div class="pipeline-card" style="border-left-color:' + etapa.color + ';" onclick="window.location.href=\'tenants.html\'"><div class="pipeline-card-title">' + t.nombre_empresa + '</div><div class="pipeline-card-value">S/ ' + valor + '/mes</div>' + (vendedor ? '<div class="pipeline-card-vendedor">👤 ' + vendedor.nombre_completo + '</div>' : '') + '</div>';
+                    }).join('');
+                    return '<div class="pipeline-stage"><div class="pipeline-stage-header"><span style="color:' + etapa.color + ';">' + etapa.nombre + '</span><span class="pipeline-count">' + tenantsEtapa.length + '</span></div>' + cardsHtml + '</div>';
+                }).join('');
+            }
+            function renderTenantsTable() {
                 const container = document.getElementById('tenantsTableContainer');
-                
-                if (!tenants || tenants.length === 0) {
-                    container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div>Aún no hay tenants registrados</div></div>';
-                    return;
-                }
-                
-                let html = '<table><thead><tr>';
-                html += '<th>Empresa</th><th>Plan</th><th>Usuarios</th><th>Estado</th><th>Pago</th><th>Acciones</th>';
-                html += '</tr></thead><tbody>';
-                
-                tenants.forEach(t => {
+                if (allTenants.length === 0) { container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div>Aún no hay tenants</div></div>'; return; }
+                let html = '<table><thead><tr><th>Empresa</th><th>Plan</th><th>Estado</th><th>Pago</th><th>Etapa</th><th>Valor/mes</th><th>Vendedor Asignado</th><th>Prueba Vence</th><th>Acciones</th></tr></thead><tbody>';
+                allTenants.forEach(t => {
                     const planBadge = t.plan === 'enterprise' ? 'badge-info' : (t.plan === 'pro' ? 'badge-success' : 'badge-warning');
-                    const estadoBadge = t.estado === 'activo' ? 'badge-success' : 'badge-danger';
-                    const pagoBadge = t.estado_pago === 'al_dia' ? 'badge-success' : 'badge-warning';
-                    
-                    html += '<tr>';
-                    html += '<td><strong>' + t.nombre_empresa + '</strong></td>';
-                    html += '<td><span class="badge ' + planBadge + '">' + t.plan.toUpperCase() + '</span></td>';
-                    html += '<td>' + t.limite_usuarios + '</td>';
-                    html += '<td><span class="badge ' + estadoBadge + '">' + t.estado + '</span></td>';
-                    html += '<td><span class="badge ' + pagoBadge + '">' + t.estado_pago + '</span></td>';
-                    html += '<td>';
-                    html += '<button class="action-btn">Ver</button>';
-                    html += '<button class="action-btn">Editar</button>';
-                    html += '</td>';
-                    html += '</tr>';
+                    const estadoBadge = t.estado === 'activo' ? 'badge-success' : (t.estado === 'suspendido' ? 'badge-warning' : 'badge-danger');
+                    const pagoBadge = t.estado_pago === 'al_dia' ? 'badge-success' : (t.estado_pago === 'prueba' ? 'badge-info' : 'badge-danger');
+                    const etapa = etapasComerciales.find(e => e.id === (t.etapa_comercial || 'ganado'));
+                    const valor = t.valor_estimado || (precios[t.plan] || 0);
+                    const pruebaVence = t.fecha_fin_prueba ? new Date(t.fecha_fin_prueba).toLocaleDateString('es-PE') : '-';
+                    const vendedorOptions = allUsers.map(u => '<option value="' + u.id + '" ' + (t.id_vendedor_asignado === u.id ? 'selected' : '') + '>' + u.nombre_completo + '</option>').join('');
+                    html += '<tr><td><strong>' + t.nombre_empresa + '</strong></td><td><span class="badge ' + planBadge + '">' + t.plan.toUpperCase() + '</span></td><td><span class="badge ' + estadoBadge + '">' + t.estado + '</span></td><td><span class="badge ' + pagoBadge + '">' + t.estado_pago + '</span></td><td><span class="badge" style="background:' + (etapa ? etapa.color : '#A0AEC0') + '20; color:' + (etapa ? etapa.color : '#A0AEC0') + ';">' + (etapa ? etapa.nombre : 'Ganado') + '</span></td><td style="color:#38A169; font-weight:600;">S/ ' + valor + '</td><td><select class="vendedor-select" onchange="asignarVendedor(\'' + t.id + '\', this.value)"><option value="">Sin asignar</option>' + vendedorOptions + '</select></td><td style="font-size:12px; color:#718096;">' + pruebaVence + '</td><td><button class="action-btn" onclick="window.location.href=\'tenants.html\'">✏️ Editar</button></td></tr>';
                 });
-                
                 html += '</tbody></table>';
                 container.innerHTML = html;
             }
-            
-            window.logout = async function() {
-                await supabaseClient.auth.signOut();
-                localStorage.removeItem('kinetio_user');
-                window.location.href = 'index.html';
+            function renderAlerts() {
+                const ahora = new Date();
+                const porVencer = allTenants.filter(t => { if (t.estado_pago !== 'prueba' || !t.fecha_fin_prueba) return false; const fin = new Date(t.fecha_fin_prueba); return fin > ahora && (fin - ahora) < 7 * 24 * 60 * 60 * 1000; });
+                const vencidos = allTenants.filter(t => { if (t.estado_pago !== 'prueba' || !t.fecha_fin_prueba) return false; return new Date(t.fecha_fin_prueba) < ahora; });
+                const container = document.getElementById('alertContainer');
+                let html = '';
+                if (vencidos.length > 0) { html += '<div class="alert-box"><h3>🚨 Pruebas VENCIDAS (' + vencidos.length + ')</h3><ul>' + vencidos.map(t => '<li><strong>' + t.nombre_empresa + '</strong> - venció el ' + new Date(t.fecha_fin_prueba).toLocaleDateString('es-PE') + '</li>').join('') + '</ul></div>'; }
+                if (porVencer.length > 0) { html += '<div class="alert-box" style="background:#FFFAF0; border-left-color:#DD6B20;"><h3 style="color:#744210;">⚠️ Pruebas por vencer (' + porVencer.length + ')</h3><ul style="color:#744210;">' + porVencer.map(t => '<li><strong>' + t.nombre_empresa + '</strong> - vence el ' + new Date(t.fecha_fin_prueba).toLocaleDateString('es-PE') + '</li>').join('') + '</ul></div>'; }
+                container.innerHTML = html;
+            }
+            window.asignarVendedor = async function(tenantId, vendedorId) {
+                try { const { error } = await supabaseClient.from('tenants').update({ id_vendedor_asignado: vendedorId || null }).eq('id', tenantId); if (error) throw error; alert('✅ Vendedor asignado'); }
+                catch (error) { alert('❌ Error: ' + error.message); }
             };
+            window.logout = async function() { await supabaseClient.auth.signOut(); localStorage.removeItem('kinetio_user'); window.location.href = 'index.html'; };
         })();
     </script>
 </body>
