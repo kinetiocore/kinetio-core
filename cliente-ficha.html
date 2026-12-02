@@ -52,8 +52,6 @@
         .contact-meta { font-size: 12px; color: #718096; margin-top: 3px; }
         .contact-actions { display: flex; gap: 5px; }
         .empty-state { text-align: center; padding: 30px; color: #A0AEC0; font-size: 13px; }
-        
-        /* TIMELINE LAYOUT 2/3 + 1/3 */
         .timeline-layout { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
         .timeline-list { max-height: 600px; overflow-y: auto; padding-right: 10px; }
         .timeline-form-container { position: sticky; top: 20px; }
@@ -78,8 +76,6 @@
         .mention-tag:hover { background: #BEE3F8; }
         .attachment-indicator { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 4px 8px; background: white; border: 1px solid #E2E8F0; border-radius: 6px; font-size: 11px; color: #718096; cursor: pointer; }
         .attachment-indicator:hover { background: #F7FAFC; border-color: #4A90E2; color: #4A90E2; }
-        
-        /* FORMULARIO INLINE */
         .inline-form { background: white; border: 2px solid #E2E8F0; border-radius: 12px; padding: 20px; }
         .inline-form h3 { font-size: 16px; color: #2D3748; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #E2E8F0; }
         .form-group { margin-bottom: 15px; }
@@ -90,8 +86,6 @@
         .toggle-group { display: flex; align-items: center; gap: 8px; padding: 8px; background: #F7FAFC; border-radius: 6px; margin-bottom: 15px; }
         .toggle-group input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
         .toggle-group label { margin: 0; cursor: pointer; font-size: 12px; color: #2D3748; }
-        
-        /* MENCIONES INLINE */
         .mention-input-wrapper { position: relative; }
         .mention-dropdown { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #E2E8F0; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); max-height: 200px; overflow-y: auto; z-index: 100; display: none; }
         .mention-dropdown.show { display: block; }
@@ -100,8 +94,6 @@
         .mention-option:last-child { border-bottom: none; }
         .mention-option .user-name { font-weight: 600; color: #2D3748; }
         .mention-option .user-email { font-size: 11px; color: #718096; }
-        
-        /* ADJUNTOS */
         .image-drop-zone { border: 2px dashed #E2E8F0; border-radius: 6px; padding: 15px; text-align: center; cursor: pointer; transition: all 0.2s; margin-bottom: 10px; }
         .image-drop-zone:hover { border-color: #4A90E2; background: #EBF4FF; }
         .image-preview { max-width: 100%; max-height: 150px; border-radius: 6px; margin-top: 10px; }
@@ -109,12 +101,6 @@
         .file-upload-area:hover { border-color: #4A90E2; background: #EBF4FF; }
         .file-list { margin-top: 10px; }
         .file-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #F7FAFC; border-radius: 6px; margin-bottom: 5px; font-size: 12px; }
-        .user-mention-selector { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-        .user-mention-chip { display: flex; align-items: center; gap: 5px; padding: 4px 10px; background: #EBF4FF; border-radius: 12px; font-size: 11px; color: #4A90E2; }
-        .user-mention-chip .remove { cursor: pointer; font-weight: 700; }
-        .user-mention-select { width: 100%; padding: 6px 8px; border: 1px solid #E2E8F0; border-radius: 6px; font-size: 12px; }
-        
-        /* MODAL IMAGEN/ADJUNTO */
         .modal-adjunto { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center; }
         .modal-adjunto.show { display: flex; }
         .modal-adjunto-content { background: white; border-radius: 12px; padding: 20px; max-width: 90%; max-height: 90%; overflow: auto; position: relative; }
@@ -130,8 +116,6 @@
         .adjunto-item:last-child { border-bottom: none; }
         .adjunto-download-btn { background: #4A90E2; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-top: 10px; }
         .adjunto-download-btn:hover { background: #3182CE; }
-        
-        /* MODAL EMPRESA/CONTACTO */
         .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
         .modal.show { display: flex; }
         .modal-content { background: white; border-radius: 12px; padding: 30px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
@@ -139,7 +123,6 @@
         .modal-header h3 { font-size: 20px; color: #2D3748; }
         .close-btn { background: none; border: none; font-size: 24px; cursor: pointer; color: #718096; }
         .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
-        
         @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } .ficha-grid { grid-template-columns: 1fr; } .info-grid { grid-template-columns: 1fr; } .timeline-layout { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -147,14 +130,14 @@
     <div class="sidebar">
         <div class="sidebar-logo"><div class="sidebar-logo-icon">K</div><div class="sidebar-logo-text">Kinetio Core</div></div>
         <ul class="sidebar-menu">
-    <li onclick="window.location.href='dashboard.html'">📊 Dashboard</li>
-    <li onclick="window.location.href='tenants.html'">🏢 Tenants</li>
-    <li onclick="window.location.href='clientes.html'">👤 CRM Clientes</li>
-    <li onclick="window.location.href='pipeline.html'">🔄 Pipeline CRM</li>
-    <li onclick="window.location.href='calendario.html'">📅 Calendario</li>
-    <li onclick="window.location.href='usuarios.html'">👥 Mi Equipo</li>
-    <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
-</ul>
+            <li onclick="window.location.href='dashboard.html'">📊 Dashboard</li>
+            <li onclick="window.location.href='tenants.html'">🏢 Tenants</li>
+            <li class="active" onclick="window.location.href='clientes.html'">👤 CRM Clientes</li>
+            <li onclick="window.location.href='pipeline.html'">🔄 Pipeline CRM</li>
+            <li onclick="window.location.href='calendario.html'">📅 Calendario</li>
+            <li onclick="window.location.href='usuarios.html'">👥 Mi Equipo</li>
+            <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
+        </ul>
     </div>
     <div class="main">
         <div class="topbar">
@@ -243,8 +226,6 @@
             </div>
         </div>
     </div>
-    
-    <!-- Modal Empresa -->
     <div id="modalEmpresa" class="modal">
         <div class="modal-content">
             <div class="modal-header"><h3>Editar Empresa</h3><button class="close-btn" onclick="closeModal('modalEmpresa')">&times;</button></div>
@@ -261,8 +242,6 @@
             </form>
         </div>
     </div>
-    
-    <!-- Modal Contacto -->
     <div id="modalContacto" class="modal">
         <div class="modal-content">
             <div class="modal-header"><h3 id="modalContactoTitle">Nuevo Contacto</h3><button class="close-btn" onclick="closeModal('modalContacto')">&times;</button></div>
@@ -285,15 +264,12 @@
             </form>
         </div>
     </div>
-    
-    <!-- Modal Adjuntos -->
     <div id="modalAdjunto" class="modal-adjunto">
         <div class="modal-adjunto-content">
             <button class="modal-adjunto-close" onclick="closeModalAdjunto()">&times;</button>
             <div id="adjuntoContent"></div>
         </div>
     </div>
-    
     <script>
         (function() {
             'use strict';
@@ -305,50 +281,26 @@
             const params = new URLSearchParams(window.location.search);
             currentCompanyId = params.get('id');
             if (!currentCompanyId) { alert('No se especificó un cliente.'); window.location.href = 'clientes.html'; return; }
-            
             supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
                 if (!session) { window.location.href = 'index.html'; }
                 else { await loadUserProfile(); await loadUsers(); await loadCompany(); await loadContactos(); await loadNotas(); renderAll(); setupMentionAutocomplete(); }
             });
-            
             async function loadUserProfile() {
-                try {
-                    const { data: { user } } = await supabaseClient.auth.getUser();
-                    currentUserId = user.id;
-                    const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single();
-                    if (profile) {
-                        document.getElementById('userName').textContent = profile.nombre_completo;
-                        document.getElementById('userRole').textContent = profile.rol;
-                        document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase();
-                        currentTenantId = profile.id_tenant;
-                    }
-                } catch (error) { console.error('Error cargando perfil:', error); }
+                try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); currentTenantId = profile.id_tenant; } }
+                catch (error) { console.error('Error cargando perfil:', error); }
             }
-            
             async function loadUsers() {
-                try {
-                    const { data } = await supabaseClient.from('profiles').select('id, nombre_completo, email').eq('id_tenant', currentTenantId);
-                    allUsers = data || [];
-                } catch (error) { console.error('Error cargando usuarios:', error); }
+                try { const { data } = await supabaseClient.from('profiles').select('id, nombre_completo, email').eq('id_tenant', currentTenantId); allUsers = data || []; }
+                catch (error) { console.error('Error cargando usuarios:', error); }
             }
-            
             async function loadCompany() {
-                try {
-                    const { data: company, error } = await supabaseClient.from('companies').select('*').eq('id', currentCompanyId).eq('id_tenant', currentTenantId).single();
-                    if (error) throw error;
-                    currentCompany = company;
-                    document.getElementById('pageTitle').textContent = company.nombre_fantasia || company.razon_social;
-                } catch (error) { console.error('Error cargando empresa:', error); alert('Error: ' + error.message); window.location.href = 'clientes.html'; }
+                try { const { data: company, error } = await supabaseClient.from('companies').select('*').eq('id', currentCompanyId).eq('id_tenant', currentTenantId).single(); if (error) throw error; currentCompany = company; document.getElementById('pageTitle').textContent = company.nombre_fantasia || company.razon_social; }
+                catch (error) { console.error('Error cargando empresa:', error); alert('Error: ' + error.message); window.location.href = 'clientes.html'; }
             }
-            
             async function loadContactos() {
-                try {
-                    const { data, error } = await supabaseClient.from('contacts').select('*').eq('id_empresa', currentCompanyId).order('es_contacto_principal', { ascending: false }).order('fecha_creacion', { ascending: false });
-                    if (error) throw error;
-                    contactos = data || [];
-                } catch (error) { console.error('Error cargando contactos:', error); }
+                try { const { data, error } = await supabaseClient.from('contacts').select('*').eq('id_empresa', currentCompanyId).order('es_contacto_principal', { ascending: false }).order('fecha_creacion', { ascending: false }); if (error) throw error; contactos = data || []; }
+                catch (error) { console.error('Error cargando contactos:', error); }
             }
-            
             async function loadNotas() {
                 try {
                     const { data, error } = await supabaseClient.from('notes').select('*, profiles(nombre_completo)').eq('id_empresa', currentCompanyId).order('fecha_creacion', { ascending: false });
@@ -360,33 +312,21 @@
                     notas.forEach(n => { n.mentions = mentions ? mentions.filter(m => m.id_nota === n.id) : []; });
                 } catch (error) { console.error('Error cargando notas:', error); }
             }
-            
-            function renderAll() {
-                document.getElementById('loadingState').style.display = 'none';
-                document.getElementById('fichaContent').style.display = 'block';
-                renderEmpresaInfo();
-                renderContactos();
-                renderPipeline();
-                renderTimeline();
-            }
-            
+            function renderAll() { document.getElementById('loadingState').style.display = 'none'; document.getElementById('fichaContent').style.display = 'block'; renderEmpresaInfo(); renderContactos(); renderPipeline(); renderTimeline(); }
             function renderEmpresaInfo() {
                 const estadoBadge = currentCompany.estado === 'activo' ? 'badge-success' : (currentCompany.estado === 'prospecto' ? 'badge-warning' : 'badge-gray');
                 document.getElementById('empresaInfo').innerHTML = '<div class="info-item"><div class="info-label">Razón Social</div><div class="info-value">' + currentCompany.razon_social + '</div></div><div class="info-item"><div class="info-label">Nombre Fantasía</div><div class="info-value">' + (currentCompany.nombre_fantasia || '-') + '</div></div><div class="info-item"><div class="info-label">RUC/DNI</div><div class="info-value">' + (currentCompany.ruc_dni || '-') + '</div></div><div class="info-item"><div class="info-label">Estado</div><div class="info-value"><span class="badge ' + estadoBadge + '">' + currentCompany.estado + '</span></div></div><div class="info-item"><div class="info-label">Valor Estimado</div><div class="info-value" style="color:#38A169;">S/ ' + (currentCompany.valor_estimado || 0).toFixed(2) + '</div></div><div class="info-item"><div class="info-label">Creado el</div><div class="info-value">' + new Date(currentCompany.fecha_creacion).toLocaleDateString('es-PE') + '</div></div>';
             }
-            
             function renderContactos() {
                 const container = document.getElementById('contactosList');
                 if (contactos.length === 0) { container.innerHTML = '<div class="empty-state">📭 Sin contactos. Agrega el primero.</div>'; return; }
                 container.innerHTML = contactos.map(c => '<div class="contact-item"><div class="contact-info"><div class="contact-name">' + (c.es_contacto_principal ? '⭐ ' : '') + c.nombre_completo + '</div><div class="contact-meta">' + (c.cargo ? '💼 ' + c.cargo + ' · ' : '') + (c.telefono ? '📞 ' + c.telefono + ' · ' : '') + (c.email ? '✉️ ' + c.email : '') + '</div></div><div class="contact-actions"><button class="btn-secondary" onclick="editarContacto(\'' + c.id + '\')">✏️</button></div></div>').join('');
             }
-            
             function renderPipeline() {
                 const etapas = { prospecto: { nombre: 'Prospecto', color: '#A0AEC0' }, contactado: { nombre: 'Contactado', color: '#4A90E2' }, reunion_agendada: { nombre: 'Reunión Agendada', color: '#50E3C2' }, cotizacion_enviada: { nombre: 'Cotización Enviada', color: '#DD6B20' }, negociacion: { nombre: 'Negociación', color: '#805AD5' }, ganado: { nombre: 'Ganado ✅', color: '#38A169' }, no_ahora: { nombre: 'No Ahora', color: '#D69E2E' }, perdido: { nombre: 'Perdido', color: '#E53E3E' } };
                 const etapa = etapas[currentCompany.etapa_pipeline] || etapas.prospecto;
                 document.getElementById('pipelineInfo').innerHTML = '<div style="text-align:center; padding:20px;"><div style="font-size:48px; margin-bottom:10px;">🔄</div><div style="font-size:18px; font-weight:700; color:' + etapa.color + '; margin-bottom:10px;">' + etapa.nombre + '</div><div style="font-size:13px; color:#718096;">Etapa actual en el pipeline</div><button class="btn-primary" style="margin-top:15px;" onclick="window.location.href=\'pipeline.html\'">Ver Pipeline Completo</button></div>';
             }
-            
             function renderTimeline() {
                 const container = document.getElementById('timelineList');
                 if (notas.length === 0) { container.innerHTML = '<div class="empty-state">📝 Sin notas ni tareas. Escribe la primera en el formulario de la derecha.</div>'; return; }
@@ -397,73 +337,68 @@
                     const tareaClass = n.es_tarea ? ' tarea' : '';
                     const tareaBadge = n.es_tarea ? '<span class="tarea-badge ' + (n.estado_tarea === 'completada' ? 'tarea-completada' : 'tarea-pendiente') + '">' + (n.estado_tarea || 'pendiente') + '</span>' : '';
                     const contenidoFormateado = formatearMenciones(n.contenido);
-                    const adjuntosHtml = n.attachments && n.attachments.length > 0 ? '<div class="attachment-indicator" onclick="verAdjuntos(\'' + n.id + '\')">👁️ ' + n.attachments.length + ' adjunto(s)</div>' : '';
+                    // CORRECCIÓN: Mostrar indicador si hay imagen base64 O adjuntos
+                    const tieneImagen = n.imagen_base64 ? true : false;
+                    const totalAdjuntos = (n.attachments ? n.attachments.length : 0) + (tieneImagen ? 1 : 0);
+                    const adjuntosHtml = totalAdjuntos > 0 ? '<div class="attachment-indicator" onclick="verAdjuntos(\'' + n.id + '\')">👁️ ' + totalAdjuntos + ' adjunto(s)</div>' : '';
                     return '<div class="timeline-item' + tareaClass + '"><div class="timeline-header"><span class="timeline-type">' + (tipoLabels[n.tipo] || '📝 Nota') + tareaBadge + '</span><span class="timeline-date">' + fecha + '</span></div><div class="timeline-content">' + contenidoFormateado + '</div>' + adjuntosHtml + '<div class="timeline-author">Por ' + autor + '</div><div class="timeline-actions"><button class="btn-icon" onclick="eliminarNotaDirecta(\'' + n.id + '\')" title="Eliminar nota">🗑️</button></div></div>';
                 }).join('') + '</div>';
             }
-            
             function formatearMenciones(texto) {
                 if (!texto) return '';
                 let formateado = texto.replace(/@(\w+)/g, '<span class="mention-tag">@$1</span>');
                 return formateado;
             }
-            
             window.verAdjuntos = function(notaId) {
                 const nota = notas.find(n => n.id === notaId);
-                if (!nota || !nota.attachments || nota.attachments.length === 0) return;
+                if (!nota) return;
                 const content = document.getElementById('adjuntoContent');
                 let html = '<h3 style="margin-bottom:20px; color:#2D3748;">📎 Adjuntos de la nota</h3><div class="adjunto-list">';
-                nota.attachments.forEach(a => {
-                    html += '<div class="adjunto-item">';
-                    if (a.tipo_archivo.startsWith('image/')) {
-                        html += '<img src="' + a.url_archivo + '" class="adjunto-image" alt="' + a.nombre_archivo + '">';
-                    } else if (a.tipo_archivo === 'application/pdf') {
-                        html += '<embed src="' + a.url_archivo + '" type="application/pdf" class="adjunto-pdf">';
-                    } else {
-                        const icon = a.tipo_archivo.includes('word') || a.nombre_archivo.endsWith('.doc') || a.nombre_archivo.endsWith('.docx') ? '📄' : (a.tipo_archivo.includes('excel') || a.nombre_archivo.endsWith('.xls') || a.nombre_archivo.endsWith('.xlsx') ? '📊' : '📁');
-                        html += '<div class="adjunto-doc"><div class="icon">' + icon + '</div><div class="name">' + a.nombre_archivo + '</div><button class="adjunto-download-btn" onclick="descargarArchivo(\'' + a.url_archivo + '\', \'' + a.nombre_archivo + '\')">⬇️ Descargar</button></div>';
-                    }
-                    if (!a.tipo_archivo.startsWith('image/') && a.tipo_archivo !== 'application/pdf') {
-                        html += '<button class="adjunto-download-btn" onclick="descargarArchivo(\'' + a.url_archivo + '\', \'' + a.nombre_archivo + '\')" style="margin-top:10px;">⬇️ Descargar</button>';
-                    }
-                    html += '</div>';
-                });
+                // Mostrar imagen base64 si existe
+                if (nota.imagen_base64) {
+                    html += '<div class="adjunto-item"><h4 style="margin-bottom:10px; color:#718096; font-size:13px;">📷 Imagen pegada</h4><img src="' + nota.imagen_base64 + '" class="adjunto-image" alt="Imagen de la nota"></div>';
+                }
+                // Mostrar adjuntos de archivos
+                if (nota.attachments && nota.attachments.length > 0) {
+                    nota.attachments.forEach(a => {
+                        html += '<div class="adjunto-item">';
+                        if (a.tipo_archivo.startsWith('image/')) {
+                            html += '<img src="' + a.url_archivo + '" class="adjunto-image" alt="' + a.nombre_archivo + '">';
+                        } else if (a.tipo_archivo === 'application/pdf') {
+                            html += '<embed src="' + a.url_archivo + '" type="application/pdf" class="adjunto-pdf">';
+                        } else {
+                            const icon = a.tipo_archivo.includes('word') || a.nombre_archivo.endsWith('.doc') || a.nombre_archivo.endsWith('.docx') ? '📄' : (a.tipo_archivo.includes('excel') || a.nombre_archivo.endsWith('.xls') || a.nombre_archivo.endsWith('.xlsx') ? '📊' : '📁');
+                            html += '<div class="adjunto-doc"><div class="icon">' + icon + '</div><div class="name">' + a.nombre_archivo + '</div><button class="adjunto-download-btn" onclick="descargarArchivo(\'' + a.url_archivo + '\', \'' + a.nombre_archivo + '\')">⬇️ Descargar</button></div>';
+                        }
+                        html += '</div>';
+                    });
+                }
                 html += '</div>';
                 content.innerHTML = html;
                 document.getElementById('modalAdjunto').classList.add('show');
             };
-            
             window.descargarArchivo = function(url, nombre) {
                 const a = document.createElement('a');
                 a.href = url;
                 a.download = nombre;
                 a.click();
             };
-            
-            window.closeModalAdjunto = function() {
-                document.getElementById('modalAdjunto').classList.remove('show');
-            };
-            
-            // MENCIONES INLINE CON @
+            window.closeModalAdjunto = function() { document.getElementById('modalAdjunto').classList.remove('show'); };
             function setupMentionAutocomplete() {
                 const textarea = document.getElementById('notaContenido');
                 const dropdown = document.getElementById('mentionDropdown');
                 let mentionStart = -1;
-                
                 textarea.addEventListener('input', function(e) {
                     const cursorPos = this.selectionStart;
                     const text = this.value.substring(0, cursorPos);
                     const atIndex = text.lastIndexOf('@');
-                    
                     if (atIndex !== -1 && (atIndex === 0 || text[atIndex - 1] === ' ' || text[atIndex - 1] === '\n')) {
                         const query = text.substring(atIndex + 1).toLowerCase();
                         const filtered = allUsers.filter(u => u.id !== currentUserId && u.nombre_completo.toLowerCase().includes(query));
-                        
                         if (filtered.length > 0) {
                             mentionStart = atIndex;
                             dropdown.innerHTML = filtered.map(u => '<div class="mention-option" data-userid="' + u.id + '" data-username="' + u.nombre_completo + '"><div class="user-name">' + u.nombre_completo + '</div><div class="user-email">' + u.email + '</div></div>').join('');
                             dropdown.classList.add('show');
-                            
                             dropdown.querySelectorAll('.mention-option').forEach(opt => {
                                 opt.addEventListener('click', function() {
                                     const userId = this.dataset.userid;
@@ -477,78 +412,43 @@
                                     textarea.setSelectionRange(newPos, newPos);
                                 });
                             });
-                        } else {
-                            dropdown.classList.remove('show');
-                        }
-                    } else {
-                        dropdown.classList.remove('show');
-                    }
+                        } else { dropdown.classList.remove('show'); }
+                    } else { dropdown.classList.remove('show'); }
                 });
-                
-                textarea.addEventListener('keydown', function(e) {
-                    if (e.key === 'Escape') {
-                        dropdown.classList.remove('show');
-                    }
-                });
-                
-                document.addEventListener('click', function(e) {
-                    if (!e.target.closest('.mention-input-wrapper')) {
-                        dropdown.classList.remove('show');
-                    }
-                });
+                textarea.addEventListener('keydown', function(e) { if (e.key === 'Escape') { dropdown.classList.remove('show'); } });
+                document.addEventListener('click', function(e) { if (!e.target.closest('.mention-input-wrapper')) { dropdown.classList.remove('show'); } });
             }
-            
             window.guardarNotaInline = async function() {
                 const tipo = document.getElementById('notaTipo').value;
                 const contenido = document.getElementById('notaContenido').value.trim();
                 const esTarea = document.getElementById('notaEsTarea').checked;
-                
                 if (!contenido) { alert('❌ El contenido es obligatorio'); return; }
-                
                 const fechaVencimiento = esTarea && document.getElementById('notaFechaVencimiento').value ? new Date(document.getElementById('notaFechaVencimiento').value).toISOString() : null;
-                
-                const data = {
-                    id_empresa: currentCompanyId,
-                    id_tenant: currentTenantId,
-                    id_usuario_autor: currentUserId,
-                    tipo: tipo,
-                    contenido: contenido,
-                    es_tarea: esTarea,
-                    fecha_vencimiento: fechaVencimiento,
-                    estado_tarea: esTarea ? 'pendiente' : null,
-                    imagen_base64: pastedImageBase64
-                };
-                
+                const data = { id_empresa: currentCompanyId, id_tenant: currentTenantId, id_usuario_autor: currentUserId, tipo: tipo, contenido: contenido, es_tarea: esTarea, fecha_vencimiento: fechaVencimiento, estado_tarea: esTarea ? 'pendiente' : null, imagen_base64: pastedImageBase64 };
                 try {
                     const { data: newNota, error } = await supabaseClient.from('notes').insert([data]).select().single();
                     if (error) throw error;
-                    
                     const notaId = newNota.id;
-                    
                     if (uploadedFiles.length > 0) {
                         const attachmentsToInsert = uploadedFiles.map(f => ({ id_nota: notaId, id_tenant: currentTenantId, tipo_archivo: f.tipo, nombre_archivo: f.nombre, url_archivo: f.url, tamano_bytes: f.tamano }));
                         await supabaseClient.from('note_attachments').insert(attachmentsToInsert);
                     }
-                    
                     const menciones = extraerMenciones(contenido);
                     if (menciones.length > 0) {
                         const mentionsToInsert = menciones.map(uid => ({ id_nota: notaId, id_usuario_mencionado: uid, id_usuario_mencionador: currentUserId }));
                         await supabaseClient.from('note_mentions').insert(mentionsToInsert);
                     }
-                    
                     document.getElementById('notaContenido').value = '';
                     document.getElementById('imagePreview').style.display = 'none';
                     document.getElementById('imagePreview').src = '';
                     document.getElementById('fileList').innerHTML = '';
                     pastedImageBase64 = null;
                     uploadedFiles = [];
-                    
                     await loadNotas();
                     renderTimeline();
                     alert('✅ Nota guardada exitosamente');
                 } catch (error) { alert('❌ Error: ' + error.message); }
             };
-            
             function extraerMenciones(texto) {
                 const menciones = [];
                 const regex = /@(\w+)/g;
@@ -556,17 +456,11 @@
                 while ((match = regex.exec(texto)) !== null) {
                     const nombre = match[1].toLowerCase();
                     const usuario = allUsers.find(u => u.nombre_completo.toLowerCase().includes(nombre) && u.id !== currentUserId);
-                    if (usuario && !menciones.includes(usuario.id)) {
-                        menciones.push(usuario.id);
-                    }
+                    if (usuario && !menciones.includes(usuario.id)) { menciones.push(usuario.id); }
                 }
                 return menciones;
             }
-            
-            window.toggleTareaFields = function() {
-                document.getElementById('tareaFields').style.display = document.getElementById('notaEsTarea').checked ? 'block' : 'none';
-            };
-            
+            window.toggleTareaFields = function() { document.getElementById('tareaFields').style.display = document.getElementById('notaEsTarea').checked ? 'block' : 'none'; };
             window.eliminarNotaDirecta = async function(notaId) {
                 if (!confirm('¿Eliminar esta nota? Esta acción no se puede deshacer.')) return;
                 try {
@@ -579,138 +473,27 @@
                     alert('🗑️ Nota eliminada');
                 } catch (error) { alert('❌ Error: ' + error.message); }
             };
-            
-            window.openModalEmpresa = function() {
-                document.getElementById('editRazonSocial').value = currentCompany.razon_social || '';
-                document.getElementById('editNombreFantasia').value = currentCompany.nombre_fantasia || '';
-                document.getElementById('editRucDni').value = currentCompany.ruc_dni || '';
-                document.getElementById('editEstado').value = currentCompany.estado || 'prospecto';
-                document.getElementById('editEtapa').value = currentCompany.etapa_pipeline || 'prospecto';
-                document.getElementById('editValor').value = currentCompany.valor_estimado || 0;
-                document.getElementById('modalEmpresa').classList.add('show');
-            };
-            
-            document.getElementById('formEmpresa').addEventListener('submit', async function(e) {
-                e.preventDefault();
-                const data = { razon_social: document.getElementById('editRazonSocial').value.trim(), nombre_fantasia: document.getElementById('editNombreFantasia').value.trim(), ruc_dni: document.getElementById('editRucDni').value.trim(), estado: document.getElementById('editEstado').value, etapa_pipeline: document.getElementById('editEtapa').value, valor_estimado: parseFloat(document.getElementById('editValor').value) || 0, fecha_actualizacion: new Date().toISOString() };
-                try {
-                    const { error } = await supabaseClient.from('companies').update(data).eq('id', currentCompanyId);
-                    if (error) throw error;
-                    await loadCompany();
-                    renderEmpresaInfo();
-                    renderPipeline();
-                    closeModal('modalEmpresa');
-                    alert('✅ Empresa actualizada');
-                } catch (error) { alert('❌ Error: ' + error.message); }
-            });
-            
-            window.openModalContacto = function() {
-                document.getElementById('modalContactoTitle').textContent = 'Nuevo Contacto';
-                document.getElementById('btnEliminarContacto').style.display = 'none';
-                document.getElementById('editContactoId').value = '';
-                document.getElementById('formContacto').reset();
-                document.getElementById('modalContacto').classList.add('show');
-            };
-            
-            window.editarContacto = function(id) {
-                const c = contactos.find(x => x.id === id);
-                if (!c) return;
-                document.getElementById('modalContactoTitle').textContent = 'Editar Contacto';
-                document.getElementById('btnEliminarContacto').style.display = 'block';
-                document.getElementById('editContactoId').value = c.id;
-                document.getElementById('contactoNombre').value = c.nombre_completo || '';
-                document.getElementById('contactoCargo').value = c.cargo || '';
-                document.getElementById('contactoTelefono').value = c.telefono || '';
-                document.getElementById('contactoEmail').value = c.email || '';
-                document.getElementById('contactoLinkedin').value = c.linkedin || '';
-                document.getElementById('contactoPrincipal').checked = c.es_contacto_principal || false;
-                document.getElementById('modalContacto').classList.add('show');
-            };
-            
-            document.getElementById('formContacto').addEventListener('submit', async function(e) {
-                e.preventDefault();
-                const editId = document.getElementById('editContactoId').value;
-                const data = { id_empresa: currentCompanyId, id_tenant: currentTenantId, nombre_completo: document.getElementById('contactoNombre').value.trim(), cargo: document.getElementById('contactoCargo').value.trim(), telefono: document.getElementById('contactoTelefono').value.trim(), email: document.getElementById('contactoEmail').value.trim(), linkedin: document.getElementById('contactoLinkedin').value.trim(), es_contacto_principal: document.getElementById('contactoPrincipal').checked };
-                try {
-                    let error;
-                    if (editId) { const result = await supabaseClient.from('contacts').update(data).eq('id', editId); error = result.error; }
-                    else { const result = await supabaseClient.from('contacts').insert([data]); error = result.error; }
-                    if (error) throw error;
-                    await loadContactos();
-                    renderContactos();
-                    closeModal('modalContacto');
-                    alert('✅ Contacto ' + (editId ? 'actualizado' : 'creado'));
-                } catch (error) { alert('❌ Error: ' + error.message); }
-            });
-            
-            window.eliminarContacto = async function() {
-                const editId = document.getElementById('editContactoId').value;
-                if (!editId) return;
-                if (!confirm('¿Eliminar este contacto?')) return;
-                try {
-                    const { error } = await supabaseClient.from('contacts').delete().eq('id', editId);
-                    if (error) throw error;
-                    await loadContactos();
-                    renderContactos();
-                    closeModal('modalContacto');
-                    alert('🗑️ Contacto eliminado');
-                } catch (error) { alert('❌ Error: ' + error.message); }
-            };
-            
+            window.openModalEmpresa = function() { document.getElementById('editRazonSocial').value = currentCompany.razon_social || ''; document.getElementById('editNombreFantasia').value = currentCompany.nombre_fantasia || ''; document.getElementById('editRucDni').value = currentCompany.ruc_dni || ''; document.getElementById('editEstado').value = currentCompany.estado || 'prospecto'; document.getElementById('editEtapa').value = currentCompany.etapa_pipeline || 'prospecto'; document.getElementById('editValor').value = currentCompany.valor_estimado || 0; document.getElementById('modalEmpresa').classList.add('show'); };
+            document.getElementById('formEmpresa').addEventListener('submit', async function(e) { e.preventDefault(); const data = { razon_social: document.getElementById('editRazonSocial').value.trim(), nombre_fantasia: document.getElementById('editNombreFantasia').value.trim(), ruc_dni: document.getElementById('editRucDni').value.trim(), estado: document.getElementById('editEstado').value, etapa_pipeline: document.getElementById('editEtapa').value, valor_estimado: parseFloat(document.getElementById('editValor').value) || 0, fecha_actualizacion: new Date().toISOString() }; try { const { error } = await supabaseClient.from('companies').update(data).eq('id', currentCompanyId); if (error) throw error; await loadCompany(); renderEmpresaInfo(); renderPipeline(); closeModal('modalEmpresa'); alert('✅ Empresa actualizada'); } catch (error) { alert('❌ Error: ' + error.message); } });
+            window.openModalContacto = function() { document.getElementById('modalContactoTitle').textContent = 'Nuevo Contacto'; document.getElementById('btnEliminarContacto').style.display = 'none'; document.getElementById('editContactoId').value = ''; document.getElementById('formContacto').reset(); document.getElementById('modalContacto').classList.add('show'); };
+            window.editarContacto = function(id) { const c = contactos.find(x => x.id === id); if (!c) return; document.getElementById('modalContactoTitle').textContent = 'Editar Contacto'; document.getElementById('btnEliminarContacto').style.display = 'block'; document.getElementById('editContactoId').value = c.id; document.getElementById('contactoNombre').value = c.nombre_completo || ''; document.getElementById('contactoCargo').value = c.cargo || ''; document.getElementById('contactoTelefono').value = c.telefono || ''; document.getElementById('contactoEmail').value = c.email || ''; document.getElementById('contactoLinkedin').value = c.linkedin || ''; document.getElementById('contactoPrincipal').checked = c.es_contacto_principal || false; document.getElementById('modalContacto').classList.add('show'); };
+            document.getElementById('formContacto').addEventListener('submit', async function(e) { e.preventDefault(); const editId = document.getElementById('editContactoId').value; const data = { id_empresa: currentCompanyId, id_tenant: currentTenantId, nombre_completo: document.getElementById('contactoNombre').value.trim(), cargo: document.getElementById('contactoCargo').value.trim(), telefono: document.getElementById('contactoTelefono').value.trim(), email: document.getElementById('contactoEmail').value.trim(), linkedin: document.getElementById('contactoLinkedin').value.trim(), es_contacto_principal: document.getElementById('contactoPrincipal').checked }; try { let error; if (editId) { const result = await supabaseClient.from('contacts').update(data).eq('id', editId); error = result.error; } else { const result = await supabaseClient.from('contacts').insert([data]); error = result.error; } if (error) throw error; await loadContactos(); renderContactos(); closeModal('modalContacto'); alert('✅ Contacto ' + (editId ? 'actualizado' : 'creado')); } catch (error) { alert('❌ Error: ' + error.message); } });
+            window.eliminarContacto = async function() { const editId = document.getElementById('editContactoId').value; if (!editId) return; if (!confirm('¿Eliminar este contacto?')) return; try { const { error } = await supabaseClient.from('contacts').delete().eq('id', editId); if (error) throw error; await loadContactos(); renderContactos(); closeModal('modalContacto'); alert('🗑️ Contacto eliminado'); } catch (error) { alert('❌ Error: ' + error.message); } };
             window.closeModal = function(id) { document.getElementById(id).classList.remove('show'); };
             window.logout = async function() { await supabaseClient.auth.signOut(); localStorage.removeItem('kinetio_user'); window.location.href = 'index.html'; };
-            
             const imageDropZone = document.getElementById('imageDropZone');
             const imageFileInput = document.getElementById('imageFileInput');
             imageDropZone.addEventListener('click', () => imageFileInput.click());
-            imageFileInput.addEventListener('change', function(e) {
-                const file = e.target.files[0];
-                if (file && file.type.startsWith('image/')) {
-                    const reader = new FileReader();
-                    reader.onload = function(event) { pastedImageBase64 = event.target.result; document.getElementById('imagePreview').src = pastedImageBase64; document.getElementById('imagePreview').style.display = 'block'; };
-                    reader.readAsDataURL(file);
-                }
-            });
+            imageFileInput.addEventListener('change', function(e) { const file = e.target.files[0]; if (file && file.type.startsWith('image/')) { const reader = new FileReader(); reader.onload = function(event) { pastedImageBase64 = event.target.result; document.getElementById('imagePreview').src = pastedImageBase64; document.getElementById('imagePreview').style.display = 'block'; }; reader.readAsDataURL(file); } });
             imageDropZone.addEventListener('dragover', function(e) { e.preventDefault(); this.classList.add('dragover'); });
             imageDropZone.addEventListener('dragleave', function() { this.classList.remove('dragover'); });
-            imageDropZone.addEventListener('drop', function(e) {
-                e.preventDefault();
-                this.classList.remove('dragover');
-                const file = e.dataTransfer.files[0];
-                if (file && file.type.startsWith('image/')) {
-                    const reader = new FileReader();
-                    reader.onload = function(event) { pastedImageBase64 = event.target.result; document.getElementById('imagePreview').src = pastedImageBase64; document.getElementById('imagePreview').style.display = 'block'; };
-                    reader.readAsDataURL(file);
-                }
-            });
-            document.addEventListener('paste', function(e) {
-                const items = e.clipboardData.items;
-                for (let item of items) {
-                    if (item.type.startsWith('image/')) {
-                        const file = item.getAsFile();
-                        const reader = new FileReader();
-                        reader.onload = function(event) { pastedImageBase64 = event.target.result; document.getElementById('imagePreview').src = pastedImageBase64; document.getElementById('imagePreview').style.display = 'block'; };
-                        reader.readAsDataURL(file);
-                        break;
-                    }
-                }
-            });
-            
+            imageDropZone.addEventListener('drop', function(e) { e.preventDefault(); this.classList.remove('dragover'); const file = e.dataTransfer.files[0]; if (file && file.type.startsWith('image/')) { const reader = new FileReader(); reader.onload = function(event) { pastedImageBase64 = event.target.result; document.getElementById('imagePreview').src = pastedImageBase64; document.getElementById('imagePreview').style.display = 'block'; }; reader.readAsDataURL(file); } });
+            document.addEventListener('paste', function(e) { const items = e.clipboardData.items; for (let item of items) { if (item.type.startsWith('image/')) { const file = item.getAsFile(); const reader = new FileReader(); reader.onload = function(event) { pastedImageBase64 = event.target.result; document.getElementById('imagePreview').src = pastedImageBase64; document.getElementById('imagePreview').style.display = 'block'; }; reader.readAsDataURL(file); break; } } });
             const fileUploadArea = document.getElementById('fileUploadArea');
             const fileInput = document.getElementById('fileInput');
             fileUploadArea.addEventListener('click', () => fileInput.click());
-            fileInput.addEventListener('change', function(e) {
-                Array.from(e.target.files).forEach(file => {
-                    const reader = new FileReader();
-                    reader.onload = function(event) { uploadedFiles.push({ tipo: file.type, nombre: file.name, url: event.target.result, tamano: file.size }); renderFileList(); };
-                    reader.readAsDataURL(file);
-                });
-            });
-            
-            function renderFileList() {
-                document.getElementById('fileList').innerHTML = uploadedFiles.map((f, i) => '<div class="file-item"><span>📄 ' + f.nombre + '</span><button type="button" class="btn-danger btn-small" onclick="removeFile(' + i + ')">×</button></div>').join('');
-            }
-            
+            fileInput.addEventListener('change', function(e) { Array.from(e.target.files).forEach(file => { const reader = new FileReader(); reader.onload = function(event) { uploadedFiles.push({ tipo: file.type, nombre: file.name, url: event.target.result, tamano: file.size }); renderFileList(); }; reader.readAsDataURL(file); }); });
+            function renderFileList() { document.getElementById('fileList').innerHTML = uploadedFiles.map((f, i) => '<div class="file-item"><span>📄 ' + f.nombre + '</span><button type="button" class="btn-danger btn-small" onclick="removeFile(' + i + ')">×</button></div>').join(''); }
             window.removeFile = function(index) { uploadedFiles.splice(index, 1); renderFileList(); };
         })();
     </script>
