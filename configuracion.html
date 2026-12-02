@@ -31,8 +31,6 @@
         .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
         .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
         .btn-secondary { background: #E2E8F0; color: #2D3748; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; }
-        .btn-danger { background: #E53E3E; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
-        .btn-danger:hover { background: #C53030; }
         .form-group { margin-bottom: 20px; }
         .form-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #2D3748; font-size: 14px; }
         .form-group input, .form-group select { width: 100%; padding: 10px 12px; border: 2px solid #E2E8F0; border-radius: 8px; font-size: 14px; }
@@ -45,6 +43,8 @@
         .badge-success { background: #C6F6D5; color: #22543D; }
         .badge-warning { background: #FEFCBF; color: #744210; }
         .badge-info { background: #BEE3F8; color: #2C5282; }
+        .badge-danger { background: #FED7D7; color: #C53030; }
+        .badge-gray { background: #E2E8F0; color: #4A5568; }
         .modules-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
         .module-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: #F7FAFC; border-radius: 8px; border: 2px solid #E2E8F0; }
         .module-item.active { border-color: #4A90E2; background: #EBF4FF; }
@@ -71,16 +71,20 @@
         .notification-info { flex: 1; }
         .notification-name { font-weight: 600; color: #2D3748; font-size: 14px; }
         .notification-desc { font-size: 12px; color: #718096; margin-top: 3px; }
-        .empty-state { text-align: center; padding: 30px; color: #A0AEC0; font-size: 13px; }
-        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
-        .modal.show { display: flex; }
-        .modal-content { background: white; border-radius: 12px; padding: 30px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
-        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-        .modal-header h3 { font-size: 20px; color: #2D3748; }
-        .close-btn { background: none; border: none; font-size: 24px; cursor: pointer; color: #718096; }
-        .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+        .price-display { background: linear-gradient(135deg, #EBF4FF, #E6FFFA); padding: 15px; border-radius: 8px; margin-top: 10px; text-align: center; }
+        .price-amount { font-size: 28px; font-weight: 800; color: #4A90E2; }
+        .price-period { font-size: 13px; color: #718096; }
+        .price-discount { background: #C6F6D5; color: #22543D; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; margin-left: 8px; }
+        .suspension-config { background: #FEFCBF; border-left: 4px solid #D69E2E; padding: 15px; border-radius: 8px; margin-top: 15px; display: none; }
+        .suspension-config.visible { display: block; }
+        .suspension-config h4 { color: #744210; margin-bottom: 10px; font-size: 14px; }
         .info-box { background: #EBF4FF; border-left: 4px solid #4A90E2; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #2C5282; }
+        .warning-box { background: #FEFCBF; border-left: 4px solid #D69E2E; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #744210; }
         .success-box { background: #C6F6D5; border-left: 4px solid #38A169; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #22543D; display: none; }
+        .danger-box { background: #FED7D7; border-left: 4px solid #E53E3E; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #C53030; }
+        .state-rules { margin-top: 10px; padding: 10px; background: #F7FAFC; border-radius: 8px; font-size: 12px; color: #4A5568; }
+        .state-rules ul { margin-left: 20px; margin-top: 5px; }
+        .state-rules li { margin-bottom: 3px; }
         @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } .config-grid { grid-template-columns: 1fr; } .form-row { grid-template-columns: 1fr; } .modules-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -112,32 +116,81 @@
                 <form id="formEmpresa">
                     <div class="form-group"><label>Nombre de la Empresa</label><input type="text" id="configNombreEmpresa"></div>
                     <div class="form-row">
-                        <div class="form-group"><label>Plan Actual</label><input type="text" id="configPlan" readonly style="background:#F7FAFC;"></div>
-                        <div class="form-group"><label>Ciclo de Facturación</label><input type="text" id="configCiclo" readonly style="background:#F7FAFC;"></div>
+                        <div class="form-group">
+                            <label>Plan *</label>
+                            <select id="configPlan">
+                                <option value="basico">🟢 Start - S/ 79/mes (3 usuarios, 5 GB)</option>
+                                <option value="pro">🔵 Pro - S/ 149/mes (10 usuarios, 25 GB)</option>
+                                <option value="enterprise">🟣 Enterprise - S/ 349/mes (Ilimitado, 100 GB)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Ciclo de Facturación *</label>
+                            <select id="configCiclo">
+                                <option value="mensual">Mensual (0% descuento)</option>
+                                <option value="bimestral">Bimestral (5% descuento)</option>
+                                <option value="trimestral">Trimestral (10% descuento)</option>
+                                <option value="semestral">Semestral (15% descuento)</option>
+                                <option value="anual">Anual (20% descuento)</option>
+                            </select>
+                        </div>
                     </div>
                     <div class="form-row">
-                        <div class="form-group"><label>Límite de Usuarios</label><input type="text" id="configLimiteUsuarios" readonly style="background:#F7FAFC;"></div>
-                        <div class="form-group"><label>Estado</label><input type="text" id="configEstado" readonly style="background:#F7FAFC;"></div>
+                        <div class="form-group">
+                            <label>Estado *</label>
+                            <select id="configEstado">
+                                <option value="activo">✅ Activo - Todo funciona normal</option>
+                                <option value="suspendido_temporal">⏸️ Suspendido Temporal - Solo lectura, sin cobro</option>
+                                <option value="inactivo">🚫 Inactivo - Vencido, solo lectura</option>
+                                <option value="cancelado">❌ De Baja - Bloqueado, datos retenidos 90 días</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Estado de Pago</label>
+                            <select id="configEstadoPago">
+                                <option value="al_dia">✅ Al día</option>
+                                <option value="vencido">⚠️ Vencido</option>
+                                <option value="prueba">🧪 Período de prueba</option>
+                            </select>
+                        </div>
                     </div>
-                    <button type="submit" class="btn-primary">💾 Guardar Cambios</button>
+                    <div id="suspensionConfig" class="suspension-config">
+                        <h4>⏸️ Configuración de Suspensión Temporal</h4>
+                        <div class="form-group">
+                            <label>Tipo de Reactivación</label>
+                            <select id="tipoReactivacion">
+                                <option value="manual">📅 Manual (el admin reactiva cuando el cliente avise)</option>
+                                <option value="automatica">🤖 Automática (el sistema reactiva solo en la fecha)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" id="fechaReactivacionGroup">
+                            <label>📅 Fecha de Reactivación</label>
+                            <input type="datetime-local" id="fechaReactivacion">
+                        </div>
+                        <div class="state-rules">
+                            <strong>Durante la suspensión:</strong>
+                            <ul>
+                                <li>✅ El cliente puede entrar y VER todo</li>
+                                <li>❌ NO puede editar ni crear</li>
+                                <li>❌ NO se generan facturas</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div id="precioCalculado" class="price-display">
+                        <div class="price-period">Precio calculado:</div>
+                        <div><span class="price-amount" id="precioMonto">S/ 349</span><span class="price-discount" id="precioDescuento">-20%</span></div>
+                        <div class="price-period" id="precioPeriodo">S/ 349 × 12 = S/ 4,188/año (ahorras S/ 838)</div>
+                    </div>
+                    <button type="submit" class="btn-primary" style="margin-top:15px;">💾 Guardar Cambios</button>
                 </form>
             </div>
             <div class="config-section">
                 <div class="section-header"><h2>💾 Almacenamiento</h2></div>
-                <div class="info-item">
-                    <div class="info-label">Espacio Usado</div>
-                    <div class="info-value" id="storageUsado">0 GB</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label">Espacio Total</div>
-                    <div class="info-value" id="storageTotal">10 GB</div>
-                </div>
-                <div class="info-item">
-                    <div class="info-label">Espacio Disponible</div>
-                    <div class="info-value" id="storageDisponible" style="color:#38A169;">10 GB</div>
-                </div>
+                <div class="info-item"><div class="info-label">Espacio Usado</div><div class="info-value" id="storageUsado">0 GB</div></div>
+                <div class="info-item"><div class="info-label">Espacio Total</div><div class="info-value" id="storageTotal">100 GB</div></div>
+                <div class="info-item"><div class="info-label">Espacio Disponible</div><div class="info-value" id="storageDisponible" style="color:#38A169;">100 GB</div></div>
                 <div class="storage-bar"><div class="storage-fill" id="storageFill" style="width:0%;"></div></div>
-                <div class="storage-info"><span id="storagePorcentaje">0% usado</span><span id="storageRestante">10 GB restantes</span></div>
+                <div class="storage-info"><span id="storagePorcentaje">0% usado</span><span id="storageRestante">100 GB restantes</span></div>
             </div>
             <div class="config-section full-width">
                 <div class="section-header"><h2>🔧 Módulos Activados</h2></div>
@@ -150,21 +203,9 @@
                 <div class="form-group">
                     <label>Tema</label>
                     <div class="theme-options">
-                        <label class="theme-option" data-theme="claro">
-                            <input type="radio" name="theme" value="claro">
-                            <div class="theme-icon">☀️</div>
-                            <div class="theme-label">Claro</div>
-                        </label>
-                        <label class="theme-option" data-theme="oscuro">
-                            <input type="radio" name="theme" value="oscuro">
-                            <div class="theme-icon">🌙</div>
-                            <div class="theme-label">Oscuro</div>
-                        </label>
-                        <label class="theme-option" data-theme="automatico">
-                            <input type="radio" name="theme" value="automatico">
-                            <div class="theme-icon">⚙️</div>
-                            <div class="theme-label">Automático</div>
-                        </label>
+                        <label class="theme-option" data-theme="claro"><input type="radio" name="theme" value="claro"><div class="theme-icon">☀️</div><div class="theme-label">Claro</div></label>
+                        <label class="theme-option" data-theme="oscuro"><input type="radio" name="theme" value="oscuro"><div class="theme-icon">🌙</div><div class="theme-label">Oscuro</div></label>
+                        <label class="theme-option" data-theme="automatico"><input type="radio" name="theme" value="automatico"><div class="theme-icon">⚙️</div><div class="theme-label">Automático</div></label>
                     </div>
                 </div>
                 <button type="button" class="btn-primary" onclick="guardarTema()">💾 Guardar Tema</button>
@@ -172,24 +213,15 @@
             <div class="config-section">
                 <div class="section-header"><h2>🔔 Notificaciones</h2></div>
                 <div class="notification-item">
-                    <div class="notification-info">
-                        <div class="notification-name">📧 Notificaciones por correo</div>
-                        <div class="notification-desc">Recibe alertas importantes por email</div>
-                    </div>
+                    <div class="notification-info"><div class="notification-name">📧 Notificaciones por correo</div><div class="notification-desc">Recibe alertas importantes por email</div></div>
                     <label class="toggle-switch"><input type="checkbox" id="notifEmail" checked><span class="toggle-slider"></span></label>
                 </div>
                 <div class="notification-item">
-                    <div class="notification-info">
-                        <div class="notification-name">📅 Recordatorios de eventos</div>
-                        <div class="notification-desc">Avisos antes de reuniones y tareas</div>
-                    </div>
+                    <div class="notification-info"><div class="notification-name">📅 Recordatorios de eventos</div><div class="notification-desc">Avisos antes de reuniones y tareas</div></div>
                     <label class="toggle-switch"><input type="checkbox" id="notifEventos" checked><span class="toggle-slider"></span></label>
                 </div>
                 <div class="notification-item">
-                    <div class="notification-info">
-                        <div class="notification-name">💰 Alertas de cobro</div>
-                        <div class="notification-desc">Notificaciones sobre pagos y facturas</div>
-                    </div>
+                    <div class="notification-info"><div class="notification-name">💰 Alertas de cobro</div><div class="notification-desc">Notificaciones sobre pagos y facturas</div></div>
                     <label class="toggle-switch"><input type="checkbox" id="notifCobro" checked><span class="toggle-slider"></span></label>
                 </div>
                 <button type="button" class="btn-primary" onclick="guardarNotificaciones()">💾 Guardar Preferencias</button>
@@ -204,6 +236,9 @@
             const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
             const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
             let currentTenantId = null, currentUserId = null, currentUserRole = null, currentTenant = null, currentModules = null;
+            const preciosBase = { basico: 79, pro: 149, enterprise: 349 };
+            const descuentosCiclo = { mensual: 0, bimestral: 5, trimestral: 10, semestral: 15, anual: 20 };
+            const periodosCiclo = { mensual: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
             const modulosDisponibles = [
                 { id: 'modulo_inventario', nombre: '📦 Inventario', desc: 'Gestión de stock y productos' },
                 { id: 'modulo_facturacion', nombre: '💳 Facturación', desc: 'Facturas y cobros automáticos' },
@@ -224,15 +259,94 @@
                 catch (error) { console.error('Error cargando datos del tenant:', error); }
             }
             function renderAll() { renderEmpresa(); renderStorage(); renderModules(); renderTheme(); renderNotifications(); }
-            function renderEmpresa() { document.getElementById('configNombreEmpresa').value = currentTenant.nombre_empresa || ''; document.getElementById('configPlan').value = (currentTenant.plan || 'basico').toUpperCase(); document.getElementById('configCiclo').value = currentTenant.ciclo_facturacion || 'mensual'; document.getElementById('configLimiteUsuarios').value = currentTenant.limite_usuarios || 5; const estadoBadge = currentTenant.estado === 'activo' ? 'badge-success' : 'badge-warning'; document.getElementById('configEstado').value = currentTenant.estado || 'activo'; }
-            function renderStorage() { const usado = currentTenant.almacenamiento_usado || 0; const total = currentTenant.almacenamiento_limite || 10737418240; const usadoGB = (usado / 1073741824).toFixed(2); const totalGB = (total / 1073741824).toFixed(2); const disponibleGB = (totalGB - usadoGB).toFixed(2); const porcentaje = ((usado / total) * 100).toFixed(1); document.getElementById('storageUsado').textContent = usadoGB + ' GB'; document.getElementById('storageTotal').textContent = totalGB + ' GB'; document.getElementById('storageDisponible').textContent = disponibleGB + ' GB'; document.getElementById('storageFill').style.width = porcentaje + '%'; document.getElementById('storagePorcentaje').textContent = porcentaje + '% usado'; document.getElementById('storageRestante').textContent = disponibleGB + ' GB restantes'; }
-            function renderModules() { const container = document.getElementById('modulesGrid'); container.innerHTML = modulosDisponibles.map(m => { const isActive = currentModules && currentModules[m.id]; return '<div class="module-item' + (isActive ? ' active' : '') + '"><div class="module-info"><div class="module-name">' + m.nombre + '</div><div class="module-desc">' + m.desc + '</div></div><label class="toggle-switch"><input type="checkbox" class="module-toggle" data-module="' + m.id + '"' + (isActive ? ' checked' : '') + '><span class="toggle-slider"></span></label></div>'; }).join(''); }
-            function renderTheme() { const profile = null; document.querySelectorAll('.theme-option').forEach(opt => opt.classList.remove('active')); document.querySelector('.theme-option[data-theme="claro"]').classList.add('active'); document.querySelector('input[name="theme"][value="claro"]').checked = true; }
+            function renderEmpresa() {
+                document.getElementById('configNombreEmpresa').value = currentTenant.nombre_empresa || '';
+                document.getElementById('configPlan').value = currentTenant.plan || 'enterprise';
+                document.getElementById('configCiclo').value = currentTenant.ciclo_facturacion || 'mensual';
+                document.getElementById('configEstado').value = currentTenant.estado || 'activo';
+                document.getElementById('configEstadoPago').value = currentTenant.estado_pago || 'al_dia';
+                document.getElementById('tipoReactivacion').value = currentTenant.tipo_reactivacion || 'manual';
+                if (currentTenant.fecha_reactivacion) {
+                    const d = new Date(currentTenant.fecha_reactivacion);
+                    const format = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0') + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+                    document.getElementById('fechaReactivacion').value = format;
+                }
+                updateSuspensionConfig();
+                updatePrecioCalculado();
+            }
+            function renderStorage() {
+                const usado = currentTenant.almacenamiento_usado || 0;
+                const total = currentTenant.almacenamiento_limite || 107374182400;
+                const usadoGB = (usado / 1073741824).toFixed(2);
+                const totalGB = (total / 1073741824).toFixed(2);
+                const disponibleGB = (totalGB - usadoGB).toFixed(2);
+                const porcentaje = ((usado / total) * 100).toFixed(1);
+                document.getElementById('storageUsado').textContent = usadoGB + ' GB';
+                document.getElementById('storageTotal').textContent = totalGB + ' GB';
+                document.getElementById('storageDisponible').textContent = disponibleGB + ' GB';
+                document.getElementById('storageFill').style.width = porcentaje + '%';
+                document.getElementById('storagePorcentaje').textContent = porcentaje + '% usado';
+                document.getElementById('storageRestante').textContent = disponibleGB + ' GB restantes';
+            }
+            function renderModules() {
+                const container = document.getElementById('modulesGrid');
+                container.innerHTML = modulosDisponibles.map(m => { const isActive = currentModules && currentModules[m.id]; return '<div class="module-item' + (isActive ? ' active' : '') + '"><div class="module-info"><div class="module-name">' + m.nombre + '</div><div class="module-desc">' + m.desc + '</div></div><label class="toggle-switch"><input type="checkbox" class="module-toggle" data-module="' + m.id + '"' + (isActive ? ' checked' : '') + '><span class="toggle-slider"></span></label></div>'; }).join('');
+            }
+            function renderTheme() { document.querySelectorAll('.theme-option').forEach(opt => opt.classList.remove('active')); document.querySelector('.theme-option[data-theme="claro"]').classList.add('active'); document.querySelector('input[name="theme"][value="claro"]').checked = true; }
             function renderNotifications() { document.getElementById('notifEmail').checked = true; document.getElementById('notifEventos').checked = true; document.getElementById('notifCobro').checked = true; }
-            document.getElementById('formEmpresa').addEventListener('submit', async function(e) { e.preventDefault(); const data = { nombre_empresa: document.getElementById('configNombreEmpresa').value.trim(), fecha_actualizacion: new Date().toISOString() }; try { const { error } = await supabaseClient.from('tenants').update(data).eq('id', currentTenantId); if (error) throw error; showSuccess(); } catch (error) { alert('❌ Error: ' + error.message); } });
+            function updateSuspensionConfig() {
+                const estado = document.getElementById('configEstado').value;
+                const config = document.getElementById('suspensionConfig');
+                if (estado === 'suspendido_temporal') { config.classList.add('visible'); } else { config.classList.remove('visible'); }
+            }
+            function updatePrecioCalculado() {
+                const plan = document.getElementById('configPlan').value;
+                const ciclo = document.getElementById('configCiclo').value;
+                const precioBase = preciosBase[plan] || 349;
+                const descuento = descuentosCiclo[ciclo] || 0;
+                const periodos = periodosCiclo[ciclo] || 1;
+                const precioConDescuento = precioBase * (1 - descuento / 100);
+                const totalPeriodo = precioConDescuento * periodos;
+                const totalSinDescuento = precioBase * periodos;
+                const ahorro = totalSinDescuento - totalPeriodo;
+                const nombresCiclo = { mensual: 'mes', bimestral: 'bimestre', trimestral: 'trimestre', semestral: 'semestre', anual: 'año' };
+                document.getElementById('precioMonto').textContent = 'S/ ' + totalPeriodo.toFixed(0);
+                document.getElementById('precioDescuento').textContent = descuento > 0 ? '-' + descuento + '%' : '';
+                document.getElementById('precioDescuento').style.display = descuento > 0 ? 'inline-block' : 'none';
+                document.getElementById('precioPeriodo').textContent = 'S/ ' + precioConDescuento.toFixed(0) + ' × ' + periodos + ' = S/ ' + totalPeriodo.toFixed(0) + '/' + nombresCiclo[ciclo] + (ahorro > 0 ? ' (ahorras S/ ' + ahorro.toFixed(0) + ')' : '');
+            }
+            document.getElementById('configPlan').addEventListener('change', updatePrecioCalculado);
+            document.getElementById('configCiclo').addEventListener('change', updatePrecioCalculado);
+            document.getElementById('configEstado').addEventListener('change', updateSuspensionConfig);
+            document.getElementById('formEmpresa').addEventListener('submit', async function(e) {
+                e.preventDefault();
+                const estado = document.getElementById('configEstado').value;
+                const data = {
+                    nombre_empresa: document.getElementById('configNombreEmpresa').value.trim(),
+                    plan: document.getElementById('configPlan').value,
+                    ciclo_facturacion: document.getElementById('configCiclo').value,
+                    estado: estado,
+                    estado_pago: document.getElementById('configEstadoPago').value
+                };
+                if (estado === 'suspendido_temporal') {
+                    data.tipo_reactivacion = document.getElementById('tipoReactivacion').value;
+                    const fechaReactivacion = document.getElementById('fechaReactivacion').value;
+                    data.fecha_reactivacion = fechaReactivacion ? new Date(fechaReactivacion).toISOString() : null;
+                } else {
+                    data.tipo_reactivacion = null;
+                    data.fecha_reactivacion = null;
+                }
+                if (estado === 'cancelado') {
+                    data.fecha_baja = new Date().toISOString();
+                    const fechaEliminacion = new Date();
+                    fechaEliminacion.setDate(fechaEliminacion.getDate() + 90);
+                    data.fecha_eliminacion_datos = fechaEliminacion.toISOString();
+                }
+                try { const { error } = await supabaseClient.from('tenants').update(data).eq('id', currentTenantId); if (error) throw error; showSuccess(); } catch (error) { alert('❌ Error: ' + error.message); }
+            });
             window.guardarModulos = async function() { const data = {}; modulosDisponibles.forEach(m => { const checkbox = document.querySelector('.module-toggle[data-module="' + m.id + '"]'); data[m.id] = checkbox ? checkbox.checked : false; }); data.fecha_actualizacion = new Date().toISOString(); try { const { error } = await supabaseClient.from('tenant_modules').update(data).eq('id_tenant', currentTenantId); if (error) throw error; showSuccess(); } catch (error) { alert('❌ Error: ' + error.message); } };
             window.guardarTema = function() { const selectedTheme = document.querySelector('input[name="theme"]:checked'); if (selectedTheme) { alert('✅ Tema "' + selectedTheme.value + '" guardado. (Se aplicará en la próxima versión)'); } };
-            window.guardarNotificaciones = function() { const prefs = { email: document.getElementById('notifEmail').checked, eventos: document.getElementById('notifEventos').checked, cobro: document.getElementById('notifCobro').checked }; alert('✅ Preferencias de notificaciones guardadas.'); };
+            window.guardarNotificaciones = function() { alert('✅ Preferencias de notificaciones guardadas.'); };
             document.querySelectorAll('.theme-option').forEach(option => { option.addEventListener('click', function() { document.querySelectorAll('.theme-option').forEach(opt => opt.classList.remove('active')); this.classList.add('active'); this.querySelector('input').checked = true; }); });
             document.querySelectorAll('.module-toggle').forEach(toggle => { toggle.addEventListener('change', function() { const parent = this.closest('.module-item'); if (this.checked) { parent.classList.add('active'); } else { parent.classList.remove('active'); } }); });
             function showSuccess() { const box = document.getElementById('successBox'); box.style.display = 'block'; setTimeout(function() { box.style.display = 'none'; }, 3000); }
