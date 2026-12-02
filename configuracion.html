@@ -78,6 +78,14 @@
         .suspension-config { background: #FEFCBF; border-left: 4px solid #D69E2E; padding: 15px; border-radius: 8px; margin-top: 15px; display: none; }
         .suspension-config.visible { display: block; }
         .suspension-config h4 { color: #744210; margin-bottom: 10px; font-size: 14px; }
+        .trial-config { background: #E6FFFA; border-left: 4px solid #50E3C2; padding: 15px; border-radius: 8px; margin-top: 15px; display: none; }
+        .trial-config.visible { display: block; }
+        .trial-config h4 { color: #234E52; margin-bottom: 10px; font-size: 14px; }
+        .trial-banner { background: linear-gradient(135deg, #50E3C2, #4A90E2); color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: none; }
+        .trial-banner.visible { display: block; }
+        .trial-banner h3 { font-size: 16px; margin-bottom: 5px; }
+        .trial-banner p { font-size: 13px; opacity: 0.9; }
+        .trial-days-left { font-size: 32px; font-weight: 800; margin: 10px 0; }
         .info-box { background: #EBF4FF; border-left: 4px solid #4A90E2; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #2C5282; }
         .warning-box { background: #FEFCBF; border-left: 4px solid #D69E2E; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #744210; }
         .success-box { background: #C6F6D5; border-left: 4px solid #38A169; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #22543D; display: none; }
@@ -85,6 +93,9 @@
         .state-rules { margin-top: 10px; padding: 10px; background: #F7FAFC; border-radius: 8px; font-size: 12px; color: #4A5568; }
         .state-rules ul { margin-left: 20px; margin-top: 5px; }
         .state-rules li { margin-bottom: 3px; }
+        .trial-rules { margin-top: 10px; padding: 10px; background: #E6FFFA; border-radius: 8px; font-size: 12px; color: #234E52; }
+        .trial-rules ul { margin-left: 20px; margin-top: 5px; }
+        .trial-rules li { margin-bottom: 3px; }
         @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } .config-grid { grid-template-columns: 1fr; } .form-row { grid-template-columns: 1fr; } .modules-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -108,6 +119,11 @@
                 <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
                 <button class="logout-btn" onclick="logout()">Salir</button>
             </div>
+        </div>
+        <div id="trialBanner" class="trial-banner">
+            <h3>🧪 Período de Prueba Activo</h3>
+            <div class="trial-days-left" id="trialDaysLeft">7 días</div>
+            <p id="trialEndDate">Tu prueba termina el: --</p>
         </div>
         <div id="successBox" class="success-box">✅ Cambios guardados exitosamente.</div>
         <div class="config-grid">
@@ -140,9 +156,10 @@
                             <label>Estado *</label>
                             <select id="configEstado">
                                 <option value="activo">✅ Activo - Todo funciona normal</option>
-                                <option value="suspendido_temporal">⏸️ Suspendido Temporal - Solo lectura, sin cobro</option>
+                                <option value="prueba">🧪 Período de Prueba (7 días)</option>
+                                <option value="suspendido_temporal">⏸️ Suspendido Temporal - Solo lectura</option>
                                 <option value="inactivo">🚫 Inactivo - Vencido, solo lectura</option>
-                                <option value="cancelado">❌ De Baja - Bloqueado, datos retenidos 90 días</option>
+                                <option value="cancelado">❌ De Baja - Bloqueado, 90 días</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -152,6 +169,31 @@
                                 <option value="vencido">⚠️ Vencido</option>
                                 <option value="prueba">🧪 Período de prueba</option>
                             </select>
+                        </div>
+                    </div>
+                    <div id="trialConfig" class="trial-config">
+                        <h4>🧪 Configuración del Período de Prueba</h4>
+                        <div class="form-group">
+                            <label>Duración de la prueba (días)</label>
+                            <select id="diasPrueba">
+                                <option value="7" selected>7 días (recomendado)</option>
+                                <option value="14">14 días (extensión)</option>
+                                <option value="30">30 días (casos especiales)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>📅 Fecha de inicio de la prueba</label>
+                            <input type="datetime-local" id="fechaInicioPrueba">
+                        </div>
+                        <div class="trial-rules">
+                            <strong>Durante el período de prueba:</strong>
+                            <ul>
+                                <li>✅ Acceso completo a todas las funciones</li>
+                                <li>✅ Hasta 3 usuarios incluidos</li>
+                                <li>✅ 5 GB de almacenamiento</li>
+                                <li>❌ NO se requiere tarjeta de crédito</li>
+                                <li>⚠️ Al terminar: pasa a modo "solo lectura"</li>
+                            </ul>
                         </div>
                     </div>
                     <div id="suspensionConfig" class="suspension-config">
@@ -258,20 +300,28 @@
                 try { const { data: tenant, error } = await supabaseClient.from('tenants').select('*').eq('id', currentTenantId).single(); if (error) throw error; currentTenant = tenant; const { data: modules, error: modError } = await supabaseClient.from('tenant_modules').select('*').eq('id_tenant', currentTenantId).single(); if (modError) throw modError; currentModules = modules; }
                 catch (error) { console.error('Error cargando datos del tenant:', error); }
             }
-            function renderAll() { renderEmpresa(); renderStorage(); renderModules(); renderTheme(); renderNotifications(); }
+            function renderAll() { renderEmpresa(); renderStorage(); renderModules(); renderTheme(); renderNotifications(); renderTrialBanner(); }
             function renderEmpresa() {
                 document.getElementById('configNombreEmpresa').value = currentTenant.nombre_empresa || '';
                 document.getElementById('configPlan').value = currentTenant.plan || 'enterprise';
                 document.getElementById('configCiclo').value = currentTenant.ciclo_facturacion || 'mensual';
                 document.getElementById('configEstado').value = currentTenant.estado || 'activo';
                 document.getElementById('configEstadoPago').value = currentTenant.estado_pago || 'al_dia';
+                document.getElementById('diasPrueba').value = currentTenant.dias_prueba || 7;
                 document.getElementById('tipoReactivacion').value = currentTenant.tipo_reactivacion || 'manual';
+                if (currentTenant.fecha_inicio_prueba) {
+                    const d = new Date(currentTenant.fecha_inicio_prueba);
+                    document.getElementById('fechaInicioPrueba').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0') + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+                } else {
+                    const now = new Date();
+                    document.getElementById('fechaInicioPrueba').value = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0') + 'T' + String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+                }
                 if (currentTenant.fecha_reactivacion) {
                     const d = new Date(currentTenant.fecha_reactivacion);
-                    const format = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0') + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
-                    document.getElementById('fechaReactivacion').value = format;
+                    document.getElementById('fechaReactivacion').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0') + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
                 }
                 updateSuspensionConfig();
+                updateTrialConfig();
                 updatePrecioCalculado();
             }
             function renderStorage() {
@@ -294,10 +344,30 @@
             }
             function renderTheme() { document.querySelectorAll('.theme-option').forEach(opt => opt.classList.remove('active')); document.querySelector('.theme-option[data-theme="claro"]').classList.add('active'); document.querySelector('input[name="theme"][value="claro"]').checked = true; }
             function renderNotifications() { document.getElementById('notifEmail').checked = true; document.getElementById('notifEventos').checked = true; document.getElementById('notifCobro').checked = true; }
+            function renderTrialBanner() {
+                const banner = document.getElementById('trialBanner');
+                if (currentTenant.estado === 'prueba' && currentTenant.fecha_fin_prueba) {
+                    const fin = new Date(currentTenant.fecha_fin_prueba);
+                    const ahora = new Date();
+                    const diasRestantes = Math.ceil((fin - ahora) / (1000 * 60 * 60 * 24));
+                    if (diasRestantes > 0) {
+                        banner.classList.add('visible');
+                        document.getElementById('trialDaysLeft').textContent = diasRestantes + (diasRestantes === 1 ? ' día' : ' días');
+                        document.getElementById('trialEndDate').textContent = 'Tu prueba termina el: ' + fin.toLocaleDateString('es-PE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                    } else {
+                        banner.classList.remove('visible');
+                    }
+                } else {
+                    banner.classList.remove('visible');
+                }
+            }
             function updateSuspensionConfig() {
                 const estado = document.getElementById('configEstado').value;
-                const config = document.getElementById('suspensionConfig');
-                if (estado === 'suspendido_temporal') { config.classList.add('visible'); } else { config.classList.remove('visible'); }
+                document.getElementById('suspensionConfig').classList.toggle('visible', estado === 'suspendido_temporal');
+            }
+            function updateTrialConfig() {
+                const estado = document.getElementById('configEstado').value;
+                document.getElementById('trialConfig').classList.toggle('visible', estado === 'prueba');
             }
             function updatePrecioCalculado() {
                 const plan = document.getElementById('configPlan').value;
@@ -317,7 +387,7 @@
             }
             document.getElementById('configPlan').addEventListener('change', updatePrecioCalculado);
             document.getElementById('configCiclo').addEventListener('change', updatePrecioCalculado);
-            document.getElementById('configEstado').addEventListener('change', updateSuspensionConfig);
+            document.getElementById('configEstado').addEventListener('change', function() { updateSuspensionConfig(); updateTrialConfig(); });
             document.getElementById('formEmpresa').addEventListener('submit', async function(e) {
                 e.preventDefault();
                 const estado = document.getElementById('configEstado').value;
@@ -328,6 +398,20 @@
                     estado: estado,
                     estado_pago: document.getElementById('configEstadoPago').value
                 };
+                if (estado === 'prueba') {
+                    data.es_prueba = true;
+                    data.dias_prueba = parseInt(document.getElementById('diasPrueba').value);
+                    const fechaInicio = document.getElementById('fechaInicioPrueba').value;
+                    data.fecha_inicio_prueba = fechaInicio ? new Date(fechaInicio).toISOString() : new Date().toISOString();
+                    const fechaFin = new Date(data.fecha_inicio_prueba);
+                    fechaFin.setDate(fechaFin.getDate() + data.dias_prueba);
+                    data.fecha_fin_prueba = fechaFin.toISOString();
+                } else {
+                    data.es_prueba = false;
+                    data.dias_prueba = 7;
+                    data.fecha_inicio_prueba = null;
+                    data.fecha_fin_prueba = null;
+                }
                 if (estado === 'suspendido_temporal') {
                     data.tipo_reactivacion = document.getElementById('tipoReactivacion').value;
                     const fechaReactivacion = document.getElementById('fechaReactivacion').value;
@@ -342,7 +426,7 @@
                     fechaEliminacion.setDate(fechaEliminacion.getDate() + 90);
                     data.fecha_eliminacion_datos = fechaEliminacion.toISOString();
                 }
-                try { const { error } = await supabaseClient.from('tenants').update(data).eq('id', currentTenantId); if (error) throw error; showSuccess(); } catch (error) { alert('❌ Error: ' + error.message); }
+                try { const { error } = await supabaseClient.from('tenants').update(data).eq('id', currentTenantId); if (error) throw error; showSuccess(); renderTrialBanner(); } catch (error) { alert('❌ Error: ' + error.message); }
             });
             window.guardarModulos = async function() { const data = {}; modulosDisponibles.forEach(m => { const checkbox = document.querySelector('.module-toggle[data-module="' + m.id + '"]'); data[m.id] = checkbox ? checkbox.checked : false; }); data.fecha_actualizacion = new Date().toISOString(); try { const { error } = await supabaseClient.from('tenant_modules').update(data).eq('id_tenant', currentTenantId); if (error) throw error; showSuccess(); } catch (error) { alert('❌ Error: ' + error.message); } };
             window.guardarTema = function() { const selectedTheme = document.querySelector('input[name="theme"]:checked'); if (selectedTheme) { alert('✅ Tema "' + selectedTheme.value + '" guardado. (Se aplicará en la próxima versión)'); } };
