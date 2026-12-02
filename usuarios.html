@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kinetio Core - Usuarios</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F4F7F6; color: #2D3748; }
+        .sidebar { width: 250px; background: white; border-right: 1px solid #E2E8F0; padding: 20px; position: fixed; height: 100vh; overflow-y: auto; }
+        .sidebar-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #E2E8F0; }
+        .sidebar-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 20px; }
+        .sidebar-logo-text { font-weight: 700; color: #2D3748; }
+        .sidebar-menu { list-style: none; }
+        .sidebar-menu li { padding: 12px 16px; margin-bottom: 5px; border-radius: 8px; color: #718096; cursor: pointer; font-size: 14px; transition: all 0.2s; }
+        .sidebar-menu li:hover { background: #EBF4FF; color: #4A90E2; }
+        .sidebar-menu li.active { background: #4A90E2; color: white; }
+        .main { margin-left: 250px; padding: 30px; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        .topbar h1 { font-size: 28px; color: #2D3748; }
+        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; }
+        .logout-btn { background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px; }
+        .logout-btn:hover { background: #C53030; }
+        .content-container { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .content-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .content-header h2 { font-size: 20px; color: #2D3748; }
+        .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
+        .btn-secondary { background: #E2E8F0; color: #2D3748; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+        .btn-danger { background: #E53E3E; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+        .btn-danger:hover { background: #C53030; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #F7FAFC; padding: 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #718096; font-weight: 600; border-bottom: 2px solid #E2E8F0; }
+        td { padding: 14px 12px; border-bottom: 1px solid #E2E8F0; font-size: 14px; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+        .badge-success { background: #C6F6D5; color: #22543D; }
+        .badge-warning { background: #FEFCBF; color: #744210; }
+        .badge-danger { background: #FED7D7; color: #C53030; }
+        .badge-info { background: #BEE3F8; color: #2C5282; }
+        .badge-gray { background: #E2E8F0; color: #4A5568; }
+        .role-badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; color: white; }
+        .role-super_admin { background: #E53E3E; }
+        .role-admin_empresa { background: #4A90E2; }
+        .role-supervisor { background: #805AD5; }
+        .role-vendedor { background: #38A169; }
+        .role-invitado { background: #DD6B20; }
+        .role-solo_lectura { background: #718096; }
+        .action-btn { background: none; border: 1px solid #E2E8F0; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-right: 5px; }
+        .action-btn:hover { background: #F7FAFC; }
+        .empty-state { text-align: center; padding: 60px 20px; color: #718096; }
+        .empty-state-icon { font-size: 48px; margin-bottom: 15px; }
+        .stats-bar { display: flex; gap: 20px; padding: 12px 20px; background: #F7FAFC; border-radius: 8px; margin-bottom: 20px; font-size: 13px; flex-wrap: wrap; }
+        .stat-item { display: flex; align-items: center; gap: 6px; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
+        .modal.show { display: flex; }
+        .modal-content { background: white; border-radius: 12px; padding: 30px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .modal-header h3 { font-size: 20px; color: #2D3748; }
+        .close-btn { background: none; border: none; font-size: 24px; cursor: pointer; color: #718096; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #2D3748; font-size: 14px; }
+        .form-group input, .form-group select { width: 100%; padding: 10px 12px; border: 2px solid #E2E8F0; border-radius: 8px; font-size: 14px; }
+        .form-group input:focus, .form-group select:focus { outline: none; border-color: #4A90E2; }
+        .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+        .info-box { background: #EBF4FF; border-left: 4px solid #4A90E2; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #2C5282; }
+        @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="sidebar-logo"><div class="sidebar-logo-icon">K</div><div class="sidebar-logo-text">Kinetio Core</div></div>
+        <ul class="sidebar-menu">
+            <li onclick="window.location.href='dashboard.html'">📊 Dashboard</li>
+            <li onclick="window.location.href='clientes.html'">🏢 Clientes</li>
+            <li onclick="window.location.href='pipeline.html'">🔄 Pipeline</li>
+            <li onclick="window.location.href='calendario.html'">📅 Calendario</li>
+            <li class="active" onclick="window.location.href='usuarios.html'">👥 Usuarios</li>
+            <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
+        </ul>
+    </div>
+    <div class="main">
+        <div class="topbar">
+            <h1>Gestión de Usuarios</h1>
+            <div class="user-info">
+                <div class="user-avatar" id="userAvatar">F</div>
+                <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
+                <button class="logout-btn" onclick="logout()">Salir</button>
+            </div>
+        </div>
+        <div class="content-container">
+            <div class="content-header"><h2>👥 Usuarios del Equipo</h2><button class="btn-primary" onclick="openModalInvitar()">+ Invitar Usuario</button></div>
+            <div class="stats-bar">
+                <div class="stat-item">👥 Total: <strong id="statTotal">0</strong></div>
+                <div class="stat-item">✅ Activos: <strong id="statActivos">0</strong></div>
+                <div class="stat-item">⏸️ Inactivos: <strong id="statInactivos">0</strong></div>
+                <div class="stat-item">🚫 Suspendidos: <strong id="statSuspendidos">0</strong></div>
+            </div>
+            <div id="usuariosTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando usuarios...</div></div></div>
+        </div>
+    </div>
+    <div id="modalInvitar" class="modal">
+        <div class="modal-content">
+            <div class="modal-header"><h3>Invitar Nuevo Usuario</h3><button class="close-btn" onclick="closeModal('modalInvitar')">&times;</button></div>
+            <div class="info-box">ℹ️ El usuario recibirá un correo para confirmar su cuenta y establecer contraseña.</div>
+            <form id="formInvitar">
+                <div class="form-group"><label>Nombre Completo *</label><input type="text" id="invitarNombre" required></div>
+                <div class="form-group"><label>Correo Electrónico *</label><input type="email" id="invitarEmail" required></div>
+                <div class="form-group"><label>Rol *</label><select id="invitarRol" required><option value="vendedor">Vendedor</option><option value="supervisor">Supervisor</option><option value="admin_empresa">Admin de Empresa</option><option value="invitado">Invitado (7 días)</option><option value="solo_lectura">Solo Lectura</option></select></div>
+                <div class="form-group"><label>Contraseña Temporal *</label><input type="password" id="invitarPassword" required minlength="6" placeholder="Mínimo 6 caracteres"></div>
+                <div class="modal-footer"><button type="button" class="btn-secondary" onclick="closeModal('modalInvitar')">Cancelar</button><button type="submit" class="btn-primary">Enviar Invitación</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="modalEditar" class="modal">
+        <div class="modal-content">
+            <div class="modal-header"><h3>Editar Usuario</h3><button class="close-btn" onclick="closeModal('modalEditar')">&times;</button></div>
+            <form id="formEditar">
+                <input type="hidden" id="editarUserId">
+                <div class="form-group"><label>Nombre Completo</label><input type="text" id="editarNombre"></div>
+                <div class="form-group"><label>Rol</label><select id="editarRol"><option value="vendedor">Vendedor</option><option value="supervisor">Supervisor</option><option value="admin_empresa">Admin de Empresa</option><option value="invitado">Invitado</option><option value="solo_lectura">Solo Lectura</option></select></div>
+                <div class="form-group"><label>Estado</label><select id="editarEstado"><option value="activo">Activo</option><option value="inactivo">Inactivo</option><option value="suspendido">Suspendido</option></select></div>
+                <div class="modal-footer"><button type="button" class="btn-danger" id="btnEliminarUsuario" onclick="eliminarUsuario()">🗑️ Eliminar</button><div style="flex:1;"></div><button type="button" class="btn-secondary" onclick="closeModal('modalEditar')">Cancelar</button><button type="submit" class="btn-primary">Guardar</button></div>
+            </form>
+        </div>
+    </div>
+    <script>
+        (function() {
+            'use strict';
+            if (typeof window.supabase === 'undefined') { alert('Error: No se pudo cargar Supabase.'); window.location.href = 'index.html'; return; }
+            const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
+            const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
+            const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            let currentTenantId = null, currentUserId = null, currentUserRole = null, allUsers = [];
+            const roleLabels = { super_admin: 'Super Admin', admin_empresa: 'Admin Empresa', supervisor: 'Supervisor', vendedor: 'Vendedor', invitado: 'Invitado', solo_lectura: 'Solo Lectura' };
+            supabaseClient.auth.getSession().then(async ({ data: { session } }) => { if (!session) { window.location.href = 'index.html'; } else { await loadUserProfile(); await loadUsers(); } });
+            async function loadUserProfile() {
+                try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); currentTenantId = profile.id_tenant; currentUserRole = profile.rol; } }
+                catch (error) { console.error('Error cargando perfil:', error); }
+            }
+            async function loadUsers() {
+                try { const { data: users, error } = await supabaseClient.from('profiles').select('*').eq('id_tenant', currentTenantId).order('fecha_creacion', { ascending: false }); if (error) throw error; allUsers = users || []; renderUsuariosTable(); updateStats(); }
+                catch (error) { console.error('Error cargando usuarios:', error); document.getElementById('usuariosTableContainer').innerHTML = '<div class="empty-state"><div class="empty-state-icon">❌</div><div>Error: ' + error.message + '</div></div>'; }
+            }
+            function updateStats() { const total = allUsers.length; const activos = allUsers.filter(u => u.estado === 'activo').length; const inactivos = allUsers.filter(u => u.estado === 'inactivo').length; const suspendidos = allUsers.filter(u => u.estado === 'suspendido').length; document.getElementById('statTotal').textContent = total; document.getElementById('statActivos').textContent = activos; document.getElementById('statInactivos').textContent = inactivos; document.getElementById('statSuspendidos').textContent = suspendidos; }
+            function renderUsuariosTable() {
+                const container = document.getElementById('usuariosTableContainer');
+                if (!allUsers || allUsers.length === 0) { container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div>Aún no hay usuarios en tu equipo. ¡Invita al primero!</div></div>'; return; }
+                let html = '<table><thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Último Login</th><th>Acciones</th></tr></thead><tbody>';
+                allUsers.forEach(u => { const estadoBadge = u.estado === 'activo' ? 'badge-success' : (u.estado === 'inactivo' ? 'badge-warning' : 'badge-danger'); const roleClass = 'role-' + u.rol; const lastLogin = u.ultimo_login ? new Date(u.ultimo_login).toLocaleDateString('es-PE') : 'Nunca'; const canEdit = (currentUserRole === 'super_admin' || currentUserRole === 'admin_empresa') && u.id !== currentUserId; html += '<tr><td><div style="display:flex; align-items:center; gap:10px;"><div class="user-avatar" style="width:36px; height:36px;">' + u.nombre_completo.charAt(0).toUpperCase() + '</div><div><div style="font-weight:600;">' + u.nombre_completo + '</div><div style="font-size:12px; color:#718096;">' + u.email + '</div></div></div></td><td><span class="role-badge ' + roleClass + '">' + (roleLabels[u.rol] || u.rol) + '</span></td><td><span class="badge ' + estadoBadge + '">' + u.estado + '</span></td><td style="font-size:12px; color:#718096;">' + lastLogin + '</td><td>' + (canEdit ? '<button class="action-btn" onclick="editarUsuario(\'' + u.id + '\')">✏️ Editar</button>' : '<span style="font-size:11px; color:#A0AEC0;">(Tú)</span>') + '</td></tr>'; });
+                html += '</tbody></table>'; container.innerHTML = html;
+            }
+            window.openModalInvitar = function() { document.getElementById('formInvitar').reset(); document.getElementById('modalInvitar').classList.add('show'); };
+            document.getElementById('formInvitar').addEventListener('submit', async function(e) { e.preventDefault(); const nombre = document.getElementById('invitarNombre').value.trim(); const email = document.getElementById('invitarEmail').value.trim(); const rol = document.getElementById('invitarRol').value; const password = document.getElementById('invitarPassword').value; try { const { data: authData, error: authError } = await supabaseClient.auth.signUp({ email: email, password: password, options: { data: { nombre_completo: nombre } } }); if (authError) throw authError; if (authData.user) { const { error: profileError } = await supabaseClient.from('profiles').insert([{ id: authData.user.id, id_tenant: currentTenantId, nombre_completo: nombre, email: email, rol: rol, estado: 'activo', preferencias_tema: 'claro', preferencias_notificacion: {}, fecha_creacion: new Date().toISOString() }]); if (profileError) throw profileError; closeModal('modalInvitar'); await loadUsers(); alert('✅ Usuario invitado exitosamente. Recibirá un correo para confirmar su cuenta.'); } } catch (error) { alert('❌ Error: ' + error.message); } });
+            window.editarUsuario = function(id) { const u = allUsers.find(x => x.id === id); if (!u) return; document.getElementById('editarUserId').value = u.id; document.getElementById('editarNombre').value = u.nombre_completo || ''; document.getElementById('editarRol').value = u.rol || 'vendedor'; document.getElementById('editarEstado').value = u.estado || 'activo'; document.getElementById('modalEditar').classList.add('show'); };
+            document.getElementById('formEditar').addEventListener('submit', async function(e) { e.preventDefault(); const userId = document.getElementById('editarUserId').value; const data = { nombre_completo: document.getElementById('editarNombre').value.trim(), rol: document.getElementById('editarRol').value, estado: document.getElementById('editarEstado').value }; try { const { error } = await supabaseClient.from('profiles').update(data).eq('id', userId); if (error) throw error; closeModal('modalEditar'); await loadUsers(); alert('✅ Usuario actualizado'); } catch (error) { alert('❌ Error: ' + error.message); } });
+            window.eliminarUsuario = async function() { const userId = document.getElementById('editarUserId').value; if (!userId) return; if (!confirm('¿Estás seguro de eliminar este usuario? Esta acción no se puede deshacer.')) return; try { const { error } = await supabaseClient.from('profiles').delete().eq('id', userId); if (error) throw error; closeModal('modalEditar'); await loadUsers(); alert('🗑️ Usuario eliminado'); } catch (error) { alert('❌ Error: ' + error.message); } };
+            window.closeModal = function(id) { document.getElementById(id).classList.remove('show'); };
+            window.logout = async function() { await supabaseClient.auth.signOut(); localStorage.removeItem('kinetio_user'); window.location.href = 'index.html'; };
+        })();
+    </script>
+</body>
+</html>
