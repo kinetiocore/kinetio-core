@@ -31,6 +31,29 @@
         .tenant-meta-item { font-size: 14px; color: #718096; }
         .tenant-meta-item strong { color: #2D3748; }
         
+        /* Panel de Capacidad Total */
+        .capacity-panel { background: linear-gradient(135deg, #2D3748 0%, #4A5568 100%); color: white; border-radius: 12px; padding: 24px; margin-bottom: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .capacity-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .capacity-header h2 { font-size: 18px; color: white; }
+        .capacity-badge { background: rgba(255,255,255,0.2); padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+        .capacity-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 14px; }
+        .capacity-info .used { font-weight: 600; }
+        .capacity-info .percent { font-weight: 700; font-size: 16px; }
+        .capacity-bar { height: 14px; background: rgba(255,255,255,0.2); border-radius: 7px; overflow: hidden; margin-bottom: 15px; }
+        .capacity-fill { height: 100%; background: linear-gradient(90deg, #50E3C2, #4A90E2); transition: width 0.5s; }
+        .capacity-fill.warning { background: linear-gradient(90deg, #F6AD55, #DD6B20); }
+        .capacity-fill.critical { background: linear-gradient(90deg, #FC8181, #E53E3E); }
+        .capacity-alert { background: rgba(255,255,255,0.15); border-left: 4px solid #F6AD55; padding: 12px; border-radius: 6px; font-size: 13px; color: white; margin-top: 10px; }
+        .capacity-alert.critical { border-left-color: #FC8181; }
+        .capacity-alert strong { color: #FFE082; }
+        .capacity-alert.critical strong { color: #FFCDD2; }
+        .capacity-top-clients { margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.15); }
+        .capacity-top-clients h3 { font-size: 13px; color: rgba(255,255,255,0.7); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .top-client-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .top-client-item:last-child { border-bottom: none; }
+        .top-client-item .name { color: white; }
+        .top-client-item .usage { color: #50E3C2; font-weight: 600; }
+        
         /* Buscador */
         .search-container { position: relative; margin-bottom: 30px; }
         .search-input { width: 100%; padding: 14px 20px; border: 2px solid #E2E8F0; border-radius: 12px; font-size: 15px; background: white; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
@@ -76,12 +99,12 @@
         .storage-segment.attachments { background: #805AD5; }
         .storage-alert { background: #FFFAF0; border-left: 4px solid #DD6B20; padding: 10px 15px; border-radius: 6px; margin-top: 10px; font-size: 13px; color: #744210; }
         .storage-alert.critical { background: #FFF5F5; border-left-color: #E53E3E; color: #742A2A; }
+        .contract-note { background: #EBF4FF; border-left: 4px solid #4A90E2; padding: 12px; border-radius: 6px; margin-bottom: 15px; font-size: 12px; color: #2C5282; }
         
         /* Pipeline */
         .pipeline-section { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
         .pipeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
         .pipeline-header h2 { font-size: 20px; color: #2D3748; }
-        .pipeline-header .hint { font-size: 12px; color: #718096; }
         .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
         .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
         .pipeline-board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; min-height: 200px; }
@@ -124,7 +147,7 @@
             <li onclick="window.location.href='tenants.html'">🏢 Tenants</li>
             <li onclick="window.location.href='clientes.html'">👤 CRM Clientes</li>
             <li onclick="window.location.href='pipeline.html'">🔄 Pipeline CRM</li>
-            <li onclick="window.location.href='calendario.html'">📅 Calendario</li>
+            <li onclick="window.location.href='calendario.html'">📅 Calendario</div>
             <li onclick="window.location.href='usuarios.html'">👥 Mi Equipo</li>
             <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
         </ul>
@@ -139,10 +162,8 @@
             </div>
         </div>
         
-        <!-- Botón volver (solo en vista de tenant) -->
         <button class="back-to-all" id="backToAllBtn" style="display:none;" onclick="window.location.href='dashboard.html'">← Volver a vista general</button>
         
-        <!-- Header del tenant (solo en vista de tenant) -->
         <div class="tenant-header" id="tenantHeader" style="display:none;">
             <h2 id="tenantName">-</h2>
             <div class="tenant-meta">
@@ -153,7 +174,23 @@
             </div>
         </div>
         
-        <!-- Buscador (solo en vista general) -->
+        <!-- Panel de Capacidad Total (solo vista general) -->
+        <div class="capacity-panel" id="capacityPanel">
+            <div class="capacity-header">
+                <h2>📦 Capacidad Física Total (Supabase)</h2>
+                <span class="capacity-badge" id="capacityPlanBadge">PLAN FREE</span>
+            </div>
+            <div class="capacity-info">
+                <span class="used"><span id="capacityUsed">0 GB</span> usados de <span id="capacityTotal">1 GB</span> totales</span>
+                <span class="percent" id="capacityPercent">0%</span>
+            </div>
+            <div class="capacity-bar">
+                <div class="capacity-fill" id="capacityFill" style="width: 0%"></div>
+            </div>
+            <div id="capacityAlert"></div>
+            <div class="capacity-top-clients" id="capacityTopClients"></div>
+        </div>
+        
         <div class="search-container" id="searchContainer">
             <input type="text" class="search-input" id="searchInput" placeholder="🔍 Buscar cliente por nombre...">
             <div class="search-dropdown" id="searchDropdown"></div>
@@ -161,7 +198,6 @@
         
         <div id="alertContainer"></div>
         
-        <!-- Métricas -->
         <div class="revenue-grid" id="revenueGrid">
             <div class="revenue-card real"><div class="revenue-icon">💰</div><div class="revenue-label">MRR</div><div class="revenue-value" id="mrrReal">S/ 0</div><div class="revenue-sub" id="mrrRealSub">-</div></div>
             <div class="revenue-card potencial"><div class="revenue-icon">📈</div><div class="revenue-label">Valor/mes</div><div class="revenue-value" id="mrrPotencial">S/ 0</div><div class="revenue-sub" id="mrrPotencialSub">-</div></div>
@@ -169,10 +205,9 @@
             <div class="revenue-card vencido"><div class="revenue-icon">⚠️</div><div class="revenue-label">Prueba Vence</div><div class="revenue-value" id="mrrVencidos">-</div><div class="revenue-sub" id="mrrVencidosSub">-</div></div>
         </div>
         
-        <!-- Storage -->
         <div class="storage-section" id="storageSection">
             <div class="storage-header">
-                <h2>💾 Almacenamiento</h2>
+                <h2>💾 Cuota Contratada por Cliente</h2>
                 <div class="storage-legend">
                     <div class="legend-item"><div class="legend-color" style="background:#4A90E2;"></div>CRM</div>
                     <div class="legend-item"><div class="legend-color" style="background:#38A169;"></div>Imágenes</div>
@@ -180,18 +215,18 @@
                     <div class="legend-item"><div class="legend-color" style="background:#805AD5;"></div>Adjuntos</div>
                 </div>
             </div>
+            <div class="contract-note">ℹ️ Los números aquí son la <strong>cuota contratada por plan</strong> (lo que el cliente ve y paga). La capacidad física real la ves en el panel superior.</div>
             <div id="storageList"></div>
         </div>
         
-        <!-- Pipeline -->
         <div class="pipeline-section">
             <div class="pipeline-header">
                 <h2>🔄 Etapa Comercial</h2>
+                <button class="btn-primary" onclick="window.location.href='tenants.html'">+ Nuevo Tenant</button>
             </div>
             <div class="pipeline-board" id="pipelineBoard"></div>
         </div>
         
-        <!-- Tabla -->
         <div class="table-container" id="tableContainer">
             <div class="table-header"><h2>🏢 Tenants</h2></div>
             <div id="tenantsTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando...</div></div></div>
@@ -216,25 +251,16 @@
                 { id: 'ganado', nombre: 'Ganado ✅', color: '#38A169' },
                 { id: 'perdido', nombre: 'Perdido', color: '#E53E3E' }
             ];
-            
-            // Detectar si estamos en vista de tenant específico
             const urlParams = new URLSearchParams(window.location.search);
             viewTenantId = urlParams.get('tenant_id');
-            
             supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
                 if (!session) { window.location.href = 'index.html'; return; }
                 await loadUserProfile();
                 if (currentUserRole !== 'super_admin') { alert('⛔ Solo Super Admin.'); window.location.href = 'clientes.html'; return; }
                 await loadUsers();
                 await loadTenants();
-                
-                if (viewTenantId) {
-                    setupTenantView();
-                } else {
-                    setupGeneralView();
-                }
+                if (viewTenantId) { setupTenantView(); } else { setupGeneralView(); }
             });
-            
             async function loadUserProfile() {
                 try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); currentTenantId = profile.id_tenant; currentUserRole = profile.rol; } }
                 catch (error) { console.error('Error cargando perfil:', error); }
@@ -247,27 +273,24 @@
                 try { const { data, error } = await supabaseClient.from('tenants').select('*').order('fecha_creacion', { ascending: false }); if (error) throw error; allTenants = data || []; }
                 catch (error) { console.error('Error cargando tenants:', error); }
             }
-            
             function setupGeneralView() {
                 document.getElementById('dashboardTitle').textContent = 'Torre de Control';
                 document.getElementById('backToAllBtn').style.display = 'none';
                 document.getElementById('tenantHeader').style.display = 'none';
                 document.getElementById('searchContainer').style.display = 'block';
                 document.getElementById('tableContainer').style.display = 'block';
+                document.getElementById('capacityPanel').style.display = 'block';
                 renderAll();
                 setupSearch();
             }
-            
             function setupTenantView() {
                 const tenant = allTenants.find(t => t.id === viewTenantId);
                 if (!tenant) { alert('Tenant no encontrado.'); window.location.href = 'dashboard.html'; return; }
-                
                 document.getElementById('dashboardTitle').textContent = 'Dashboard: ' + tenant.nombre_empresa;
                 document.getElementById('backToAllBtn').style.display = 'block';
                 document.getElementById('searchContainer').style.display = 'none';
                 document.getElementById('tableContainer').style.display = 'none';
-                
-                // Mostrar header del tenant
+                document.getElementById('capacityPanel').style.display = 'none';
                 document.getElementById('tenantHeader').style.display = 'block';
                 document.getElementById('tenantName').textContent = tenant.nombre_empresa;
                 document.getElementById('tenantPlan').textContent = tenant.plan.toUpperCase();
@@ -275,14 +298,51 @@
                 document.getElementById('tenantPayment').textContent = tenant.estado_pago;
                 const etapa = etapasComerciales.find(e => e.id === (tenant.etapa_comercial || 'ganado'));
                 document.getElementById('tenantStage').textContent = etapa ? etapa.nombre : 'Ganado';
-                
-                // Renderizar solo para este tenant
                 renderTenantMetrics(tenant);
                 renderTenantStorage(tenant);
                 renderTenantPipeline(tenant);
             }
+            function renderAll() { renderCapacityPanel(); renderRevenue(); renderStorage(); renderPipeline(); renderTenantsTable(); renderAlerts(); }
             
-            function renderAll() { renderRevenue(); renderStorage(); renderPipeline(); renderTenantsTable(); renderAlerts(); }
+            // PANEL DE CAPACIDAD FÍSICA TOTAL
+            function renderCapacityPanel() {
+                const CAPACIDAD_FISICA_TOTAL = 1073741824; // 1 GB en bytes (plan Free de Supabase)
+                const totalUsado = allTenants.reduce((sum, t) => sum + (t.almacenamiento_usado || 0), 0);
+                const porcentaje = (totalUsado / CAPACIDAD_FISICA_TOTAL) * 100;
+                
+                document.getElementById('capacityUsed').textContent = formatBytes(totalUsado);
+                document.getElementById('capacityTotal').textContent = formatBytes(CAPACIDAD_FISICA_TOTAL);
+                document.getElementById('capacityPercent').textContent = porcentaje.toFixed(1) + '%';
+                
+                const fill = document.getElementById('capacityFill');
+                fill.style.width = Math.min(porcentaje, 100) + '%';
+                fill.className = 'capacity-fill';
+                if (porcentaje >= 85) fill.classList.add('critical');
+                else if (porcentaje >= 80) fill.classList.add('warning');
+                
+                const alertDiv = document.getElementById('capacityAlert');
+                if (porcentaje >= 85) {
+                    alertDiv.innerHTML = '<div class="capacity-alert critical">🔴 <strong>URGENTE:</strong> Estás al ' + porcentaje.toFixed(1) + '% de la capacidad física. Haz upgrade a Supabase Pro (S/ 95/mes) AHORA para evitar bloqueos de subida de archivos.</div>';
+                } else if (porcentaje >= 80) {
+                    alertDiv.innerHTML = '<div class="capacity-alert">⚠️ <strong>Atención:</strong> Estás al ' + porcentaje.toFixed(1) + '% de la capacidad física. Planifica el upgrade a Supabase Pro pronto.</div>';
+                } else {
+                    alertDiv.innerHTML = '<div class="capacity-alert" style="border-left-color:#50E3C2;">✅ <strong>Todo bien:</strong> Estás al ' + porcentaje.toFixed(1) + '% de la capacidad física del plan Free (1 GB). Tienes ' + formatBytes(CAPACIDAD_FISICA_TOTAL - totalUsado) + ' disponibles.</div>';
+                }
+                
+                // Top 3 clientes por uso real
+                const sortedByUsage = [...allTenants].sort((a, b) => (b.almacenamiento_usado || 0) - (a.almacenamiento_usado || 0)).slice(0, 3);
+                const topClientsDiv = document.getElementById('capacityTopClients');
+                if (sortedByUsage.length > 0) {
+                    let html = '<h3>🏆 Top clientes por uso real</h3>';
+                    sortedByUsage.forEach(t => {
+                        html += '<div class="top-client-item"><span class="name">' + t.nombre_empresa + '</span><span class="usage">' + formatBytes(t.almacenamiento_usado || 0) + '</span></div>';
+                    });
+                    topClientsDiv.innerHTML = html;
+                    topClientsDiv.style.display = 'block';
+                } else {
+                    topClientsDiv.style.display = 'none';
+                }
+            }
             
             function renderTenantMetrics(tenant) {
                 const valor = tenant.valor_estimado || (precios[tenant.plan] || 0);
@@ -296,45 +356,30 @@
                 document.getElementById('mrrVencidos').textContent = fechaFin;
                 document.getElementById('mrrVencidosSub').textContent = 'Fin de prueba';
             }
-            
             function renderTenantStorage(tenant) {
                 const container = document.getElementById('storageList');
                 const storageUsado = tenant.almacenamiento_usado || 0;
                 const storageLimite = tenant.almacenamiento_limite || 5368709120;
                 const porcentaje = (storageUsado / storageLimite) * 100;
-                const crmSize = storageUsado * 0.1;
-                const imageSize = storageUsado * 0.3;
-                const docSize = storageUsado * 0.4;
-                const attachSize = storageUsado * 0.2;
+                const crmSize = storageUsado * 0.1, imageSize = storageUsado * 0.3, docSize = storageUsado * 0.4, attachSize = storageUsado * 0.2;
                 const alertClass = porcentaje >= 85 ? 'critical' : (porcentaje >= 80 ? 'warning' : 'none');
                 const alertMsg = porcentaje >= 85 ? '🔴 Crítico: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : (porcentaje >= 80 ? '⚠️ Alerta: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : '');
-                
-                let html = '<div class="storage-bar-container">';
-                html += '<div class="storage-bar-label"><span class="name">' + tenant.nombre_empresa + '</span><span class="usage">' + formatBytes(storageUsado) + ' de ' + formatBytes(storageLimite) + ' (' + porcentaje.toFixed(1) + '%)</span></div>';
-                html += '<div class="storage-bar">';
-                html += '<div class="storage-segment crm" style="width:' + (crmSize/storageLimite*100) + '%"></div>';
-                html += '<div class="storage-segment images" style="width:' + (imageSize/storageLimite*100) + '%"></div>';
-                html += '<div class="storage-segment documents" style="width:' + (docSize/storageLimite*100) + '%"></div>';
-                html += '<div class="storage-segment attachments" style="width:' + (attachSize/storageLimite*100) + '%"></div>';
-                html += '</div>';
+                let html = '<div class="storage-bar-container"><div class="storage-bar-label"><span class="name">' + tenant.nombre_empresa + '</span><span class="usage">' + formatBytes(storageUsado) + ' de ' + formatBytes(storageLimite) + ' (' + porcentaje.toFixed(1) + '%)</span></div><div class="storage-bar"><div class="storage-segment crm" style="width:' + (crmSize/storageLimite*100) + '%"></div><div class="storage-segment images" style="width:' + (imageSize/storageLimite*100) + '%"></div><div class="storage-segment documents" style="width:' + (docSize/storageLimite*100) + '%"></div><div class="storage-segment attachments" style="width:' + (attachSize/storageLimite*100) + '%"></div></div>';
                 if (alertMsg && alertClass !== 'none') { html += '<div class="storage-alert ' + alertClass + '">' + alertMsg + '</div>'; }
                 html += '</div>';
                 container.innerHTML = html;
             }
-            
             function renderTenantPipeline(tenant) {
                 const board = document.getElementById('pipelineBoard');
                 const etapa = etapasComerciales.find(e => e.id === (tenant.etapa_comercial || 'ganado'));
                 const valor = tenant.valor_estimado || (precios[tenant.plan] || 0);
                 const vendedor = allUsers.find(u => u.id === tenant.id_vendedor_asignado);
-                
                 board.innerHTML = etapasComerciales.map(e => {
                     const isActive = e.id === (tenant.etapa_comercial || 'ganado');
                     const cardHtml = isActive ? '<div class="pipeline-card" style="border-left-color:' + e.color + ';"><div class="pipeline-card-title">' + tenant.nombre_empresa + '</div><div class="pipeline-card-value">S/ ' + valor + '/mes</div>' + (vendedor ? '<div style="font-size:11px; color:#718096; margin-top:4px;">👤 ' + vendedor.nombre_completo + '</div>' : '') + '</div>' : '<div style="text-align:center; padding:20px; color:#A0AEC0; font-size:12px;">-</div>';
                     return '<div class="pipeline-stage"><div class="pipeline-stage-header"><span style="color:' + e.color + ';">' + e.nombre + '</span><span class="pipeline-count">' + (isActive ? '1' : '0') + '</span></div>' + cardHtml + '</div>';
                 }).join('');
             }
-            
             function renderRevenue() {
                 const pagando = allTenants.filter(t => t.estado_pago === 'al_dia' && t.estado === 'activo');
                 const enPrueba = allTenants.filter(t => t.estado_pago === 'prueba');
@@ -361,20 +406,10 @@
                     const storageUsado = t.almacenamiento_usado || 0;
                     const storageLimite = t.almacenamiento_limite || 5368709120;
                     const porcentaje = (storageUsado / storageLimite) * 100;
-                    const crmSize = storageUsado * 0.1;
-                    const imageSize = storageUsado * 0.3;
-                    const docSize = storageUsado * 0.4;
-                    const attachSize = storageUsado * 0.2;
+                    const crmSize = storageUsado * 0.1, imageSize = storageUsado * 0.3, docSize = storageUsado * 0.4, attachSize = storageUsado * 0.2;
                     const alertClass = porcentaje >= 85 ? 'critical' : (porcentaje >= 80 ? 'warning' : 'none');
                     const alertMsg = porcentaje >= 85 ? '🔴 Crítico: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : (porcentaje >= 80 ? '⚠️ Alerta: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : '');
-                    html += '<div class="storage-bar-container">';
-                    html += '<div class="storage-bar-label"><span class="name">' + t.nombre_empresa + '</span><span class="usage">' + formatBytes(storageUsado) + ' de ' + formatBytes(storageLimite) + ' (' + porcentaje.toFixed(1) + '%)</span></div>';
-                    html += '<div class="storage-bar">';
-                    html += '<div class="storage-segment crm" style="width:' + (crmSize/storageLimite*100) + '%"></div>';
-                    html += '<div class="storage-segment images" style="width:' + (imageSize/storageLimite*100) + '%"></div>';
-                    html += '<div class="storage-segment documents" style="width:' + (docSize/storageLimite*100) + '%"></div>';
-                    html += '<div class="storage-segment attachments" style="width:' + (attachSize/storageLimite*100) + '%"></div>';
-                    html += '</div>';
+                    html += '<div class="storage-bar-container"><div class="storage-bar-label"><span class="name">' + t.nombre_empresa + '</span><span class="usage">' + formatBytes(storageUsado) + ' de ' + formatBytes(storageLimite) + ' (' + porcentaje.toFixed(1) + '%)</span></div><div class="storage-bar"><div class="storage-segment crm" style="width:' + (crmSize/storageLimite*100) + '%"></div><div class="storage-segment images" style="width:' + (imageSize/storageLimite*100) + '%"></div><div class="storage-segment documents" style="width:' + (docSize/storageLimite*100) + '%"></div><div class="storage-segment attachments" style="width:' + (attachSize/storageLimite*100) + '%"></div></div>';
                     if (alertMsg && alertClass !== 'none') { html += '<div class="storage-alert ' + alertClass + '">' + alertMsg + '</div>'; }
                     html += '</div>';
                 });
