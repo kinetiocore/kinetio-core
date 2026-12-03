@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kinetio Core - Dashboard Super Admin</title>
+    <title>Kinetio Core - Dashboard</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -23,6 +23,13 @@
         .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; }
         .logout-btn { background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px; }
         .logout-btn:hover { background: #C53030; }
+        .back-to-all { background: #4A90E2; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; margin-bottom: 20px; }
+        .back-to-all:hover { background: #3182CE; }
+        .tenant-header { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
+        .tenant-header h2 { font-size: 24px; color: #2D3748; margin-bottom: 10px; }
+        .tenant-meta { display: flex; gap: 20px; flex-wrap: wrap; }
+        .tenant-meta-item { font-size: 14px; color: #718096; }
+        .tenant-meta-item strong { color: #2D3748; }
         
         /* Buscador */
         .search-container { position: relative; margin-bottom: 30px; }
@@ -50,22 +57,17 @@
         .revenue-sub { font-size: 12px; color: #718096; margin-top: 5px; }
         .revenue-icon { position: absolute; top: 20px; right: 20px; font-size: 24px; opacity: 0.3; }
         
-        /* Storage Overview */
+        /* Storage */
         .storage-section { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
         .storage-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
         .storage-header h2 { font-size: 20px; color: #2D3748; }
         .storage-legend { display: flex; gap: 15px; flex-wrap: wrap; }
         .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #718096; }
         .legend-color { width: 12px; height: 12px; border-radius: 3px; }
-        .storage-bar-container { background: #F7FAFC; border-radius: 8px; padding: 15px; margin-bottom: 15px; transition: all 0.3s; }
-        .storage-bar-container:hover { background: #EBF4FF; }
+        .storage-bar-container { background: #F7FAFC; border-radius: 8px; padding: 15px; margin-bottom: 15px; }
         .storage-bar-label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
-        .storage-bar-label .name { font-weight: 600; color: #2D3748; cursor: pointer; }
-        .storage-bar-label .name:hover { color: #4A90E2; }
+        .storage-bar-label .name { font-weight: 600; color: #2D3748; }
         .storage-bar-label .usage { color: #718096; }
-        .storage-bar-label .actions { display: flex; gap: 8px; }
-        .storage-bar-label .action-link { font-size: 12px; color: #4A90E2; cursor: pointer; text-decoration: none; }
-        .storage-bar-label .action-link:hover { text-decoration: underline; }
         .storage-bar { height: 12px; background: #E2E8F0; border-radius: 6px; overflow: hidden; display: flex; }
         .storage-segment { height: 100%; transition: width 0.3s; }
         .storage-segment.crm { background: #4A90E2; }
@@ -74,8 +76,6 @@
         .storage-segment.attachments { background: #805AD5; }
         .storage-alert { background: #FFFAF0; border-left: 4px solid #DD6B20; padding: 10px 15px; border-radius: 6px; margin-top: 10px; font-size: 13px; color: #744210; }
         .storage-alert.critical { background: #FFF5F5; border-left-color: #E53E3E; color: #742A2A; }
-        .view-all-btn { background: none; border: 2px solid #4A90E2; color: #4A90E2; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 15px; }
-        .view-all-btn:hover { background: #4A90E2; color: white; }
         
         /* Pipeline */
         .pipeline-section { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
@@ -85,13 +85,11 @@
         .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
         .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
         .pipeline-board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; min-height: 200px; }
-        .pipeline-stage { min-width: 200px; max-width: 220px; background: #F7FAFC; border-radius: 8px; padding: 12px; flex-shrink: 0; transition: background 0.2s; }
-        .pipeline-stage.drag-over { background: #EBF4FF; border: 2px dashed #4A90E2; }
+        .pipeline-stage { min-width: 200px; max-width: 220px; background: #F7FAFC; border-radius: 8px; padding: 12px; flex-shrink: 0; }
         .pipeline-stage-header { font-weight: 700; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 2px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; }
         .pipeline-count { background: #4A90E2; color: white; padding: 2px 8px; border-radius: 10px; font-size: 11px; }
-        .pipeline-card { background: white; padding: 10px; border-radius: 6px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); cursor: grab; border-left: 3px solid #4A90E2; transition: transform 0.1s, box-shadow 0.1s; user-select: none; }
+        .pipeline-card { background: white; padding: 10px; border-radius: 6px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); cursor: pointer; border-left: 3px solid #4A90E2; }
         .pipeline-card:hover { transform: translateX(2px); box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
-        .pipeline-card.dragging { opacity: 0.4; cursor: grabbing; }
         .pipeline-card-title { font-weight: 600; font-size: 13px; color: #2D3748; margin-bottom: 4px; }
         .pipeline-card-value { font-size: 12px; color: #38A169; font-weight: 700; }
         
@@ -115,7 +113,6 @@
         .alert-box h3 { color: #C53030; font-size: 14px; margin-bottom: 8px; }
         .alert-box ul { margin-left: 20px; font-size: 13px; color: #742A2A; }
         .alert-box li { margin-bottom: 4px; }
-        .tenant-filtered { border: 2px solid #4A90E2; }
         @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } .revenue-grid { grid-template-columns: 1fr; } .pipeline-board { flex-direction: column; } .pipeline-stage { min-width: 100%; max-width: 100%; } }
     </style>
 </head>
@@ -134,7 +131,7 @@
     </div>
     <div class="main">
         <div class="topbar">
-            <h1>Torre de Control</h1>
+            <h1 id="dashboardTitle">Torre de Control</h1>
             <div class="user-info">
                 <div class="user-avatar" id="userAvatar">F</div>
                 <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
@@ -142,53 +139,62 @@
             </div>
         </div>
         
-        <!-- Buscador -->
-        <div class="search-container">
+        <!-- Botón volver (solo en vista de tenant) -->
+        <button class="back-to-all" id="backToAllBtn" style="display:none;" onclick="window.location.href='dashboard.html'">← Volver a vista general</button>
+        
+        <!-- Header del tenant (solo en vista de tenant) -->
+        <div class="tenant-header" id="tenantHeader" style="display:none;">
+            <h2 id="tenantName">-</h2>
+            <div class="tenant-meta">
+                <div class="tenant-meta-item">Plan: <strong id="tenantPlan">-</strong></div>
+                <div class="tenant-meta-item">Estado: <strong id="tenantStatus">-</strong></div>
+                <div class="tenant-meta-item">Pago: <strong id="tenantPayment">-</strong></div>
+                <div class="tenant-meta-item">Etapa: <strong id="tenantStage">-</strong></div>
+            </div>
+        </div>
+        
+        <!-- Buscador (solo en vista general) -->
+        <div class="search-container" id="searchContainer">
             <input type="text" class="search-input" id="searchInput" placeholder="🔍 Buscar cliente por nombre...">
             <div class="search-dropdown" id="searchDropdown"></div>
         </div>
         
         <div id="alertContainer"></div>
         
-        <!-- Métricas de Ingresos -->
-        <div class="revenue-grid">
-            <div class="revenue-card real"><div class="revenue-icon">💰</div><div class="revenue-label">MRR Real</div><div class="revenue-value" id="mrrReal">S/ 0</div><div class="revenue-sub" id="mrrRealSub">Tenants pagando</div></div>
-            <div class="revenue-card potencial"><div class="revenue-icon">📈</div><div class="revenue-label">Potencial Total</div><div class="revenue-value" id="mrrPotencial">S/ 0</div><div class="revenue-sub" id="mrrPotencialSub">Si todos pagaran</div></div>
-            <div class="revenue-card prueba"><div class="revenue-icon">🧪</div><div class="revenue-label">En Prueba</div><div class="revenue-value" id="mrrPrueba">S/ 0</div><div class="revenue-sub" id="mrrPruebaSub">Valor no confirmado</div></div>
-            <div class="revenue-card vencido"><div class="revenue-icon">⚠️</div><div class="revenue-label">Por Vencer</div><div class="revenue-value" id="mrrVencidos">0</div><div class="revenue-sub" id="mrrVencidosSub">Pruebas que expiran</div></div>
+        <!-- Métricas -->
+        <div class="revenue-grid" id="revenueGrid">
+            <div class="revenue-card real"><div class="revenue-icon">💰</div><div class="revenue-label">MRR</div><div class="revenue-value" id="mrrReal">S/ 0</div><div class="revenue-sub" id="mrrRealSub">-</div></div>
+            <div class="revenue-card potencial"><div class="revenue-icon">📈</div><div class="revenue-label">Valor/mes</div><div class="revenue-value" id="mrrPotencial">S/ 0</div><div class="revenue-sub" id="mrrPotencialSub">-</div></div>
+            <div class="revenue-card prueba"><div class="revenue-icon">🧪</div><div class="revenue-label">Estado de Pago</div><div class="revenue-value" id="mrrPrueba">-</div><div class="revenue-sub" id="mrrPruebaSub">-</div></div>
+            <div class="revenue-card vencido"><div class="revenue-icon">⚠️</div><div class="revenue-label">Prueba Vence</div><div class="revenue-value" id="mrrVencidos">-</div><div class="revenue-sub" id="mrrVencidosSub">-</div></div>
         </div>
         
-        <!-- Storage Overview -->
+        <!-- Storage -->
         <div class="storage-section" id="storageSection">
             <div class="storage-header">
-                <h2>💾 Almacenamiento por Cliente</h2>
+                <h2>💾 Almacenamiento</h2>
                 <div class="storage-legend">
-                    <div class="legend-item"><div class="legend-color" style="background:#4A90E2;"></div>CRM (datos)</div>
+                    <div class="legend-item"><div class="legend-color" style="background:#4A90E2;"></div>CRM</div>
                     <div class="legend-item"><div class="legend-color" style="background:#38A169;"></div>Imágenes</div>
                     <div class="legend-item"><div class="legend-color" style="background:#DD6B20;"></div>Documentos</div>
                     <div class="legend-item"><div class="legend-color" style="background:#805AD5;"></div>Adjuntos</div>
                 </div>
             </div>
             <div id="storageList"></div>
-            <button class="view-all-btn" id="viewAllStorageBtn" style="display:none;" onclick="toggleViewAllStorage()">📋 Ver todos los clientes</button>
         </div>
         
         <!-- Pipeline -->
         <div class="pipeline-section">
             <div class="pipeline-header">
-                <h2>🔄 Pipeline Comercial de Tenants</h2>
-                <div style="display:flex; gap:15px; align-items:center;">
-                    <span class="hint">💡 Arrastra para mover · Doble clic para editar</span>
-                    <button class="btn-primary" onclick="window.location.href='tenants.html'">+ Nuevo Tenant</button>
-                </div>
+                <h2>🔄 Etapa Comercial</h2>
             </div>
             <div class="pipeline-board" id="pipelineBoard"></div>
         </div>
         
-        <!-- Tabla de Tenants -->
-        <div class="table-container">
-            <div class="table-header"><h2>🏢 Todos los Tenants</h2></div>
-            <div id="tenantsTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando tenants...</div></div></div>
+        <!-- Tabla -->
+        <div class="table-container" id="tableContainer">
+            <div class="table-header"><h2>🏢 Tenants</h2></div>
+            <div id="tenantsTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando...</div></div></div>
         </div>
     </div>
     
@@ -199,7 +205,7 @@
             const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
             const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
             const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-            let currentTenantId = null, currentUserId = null, currentUserRole = null, allTenants = [], allUsers = [], showAllStorage = false, filteredTenantId = null;
+            let currentTenantId = null, currentUserId = null, currentUserRole = null, allTenants = [], allUsers = [], viewTenantId = null;
             const precios = { basico: 79, pro: 149, enterprise: 349 };
             const etapasComerciales = [
                 { id: 'prospecto', nombre: 'Prospecto', color: '#A0AEC0' },
@@ -210,16 +216,25 @@
                 { id: 'ganado', nombre: 'Ganado ✅', color: '#38A169' },
                 { id: 'perdido', nombre: 'Perdido', color: '#E53E3E' }
             ];
+            
+            // Detectar si estamos en vista de tenant específico
+            const urlParams = new URLSearchParams(window.location.search);
+            viewTenantId = urlParams.get('tenant_id');
+            
             supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
                 if (!session) { window.location.href = 'index.html'; return; }
                 await loadUserProfile();
-                if (currentUserRole !== 'super_admin') { alert('⛔ Este dashboard es solo para Super Admin.'); window.location.href = 'clientes.html'; return; }
+                if (currentUserRole !== 'super_admin') { alert('⛔ Solo Super Admin.'); window.location.href = 'clientes.html'; return; }
                 await loadUsers();
                 await loadTenants();
-                renderAll();
-                setupSearch();
-                setupPipelineDragDrop();
+                
+                if (viewTenantId) {
+                    setupTenantView();
+                } else {
+                    setupGeneralView();
+                }
             });
+            
             async function loadUserProfile() {
                 try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); currentTenantId = profile.id_tenant; currentUserRole = profile.rol; } }
                 catch (error) { console.error('Error cargando perfil:', error); }
@@ -232,7 +247,94 @@
                 try { const { data, error } = await supabaseClient.from('tenants').select('*').order('fecha_creacion', { ascending: false }); if (error) throw error; allTenants = data || []; }
                 catch (error) { console.error('Error cargando tenants:', error); }
             }
+            
+            function setupGeneralView() {
+                document.getElementById('dashboardTitle').textContent = 'Torre de Control';
+                document.getElementById('backToAllBtn').style.display = 'none';
+                document.getElementById('tenantHeader').style.display = 'none';
+                document.getElementById('searchContainer').style.display = 'block';
+                document.getElementById('tableContainer').style.display = 'block';
+                renderAll();
+                setupSearch();
+            }
+            
+            function setupTenantView() {
+                const tenant = allTenants.find(t => t.id === viewTenantId);
+                if (!tenant) { alert('Tenant no encontrado.'); window.location.href = 'dashboard.html'; return; }
+                
+                document.getElementById('dashboardTitle').textContent = 'Dashboard: ' + tenant.nombre_empresa;
+                document.getElementById('backToAllBtn').style.display = 'block';
+                document.getElementById('searchContainer').style.display = 'none';
+                document.getElementById('tableContainer').style.display = 'none';
+                
+                // Mostrar header del tenant
+                document.getElementById('tenantHeader').style.display = 'block';
+                document.getElementById('tenantName').textContent = tenant.nombre_empresa;
+                document.getElementById('tenantPlan').textContent = tenant.plan.toUpperCase();
+                document.getElementById('tenantStatus').textContent = tenant.estado;
+                document.getElementById('tenantPayment').textContent = tenant.estado_pago;
+                const etapa = etapasComerciales.find(e => e.id === (tenant.etapa_comercial || 'ganado'));
+                document.getElementById('tenantStage').textContent = etapa ? etapa.nombre : 'Ganado';
+                
+                // Renderizar solo para este tenant
+                renderTenantMetrics(tenant);
+                renderTenantStorage(tenant);
+                renderTenantPipeline(tenant);
+            }
+            
             function renderAll() { renderRevenue(); renderStorage(); renderPipeline(); renderTenantsTable(); renderAlerts(); }
+            
+            function renderTenantMetrics(tenant) {
+                const valor = tenant.valor_estimado || (precios[tenant.plan] || 0);
+                document.getElementById('mrrReal').textContent = 'S/ ' + valor;
+                document.getElementById('mrrRealSub').textContent = 'Valor mensual';
+                document.getElementById('mrrPotencial').textContent = 'S/ ' + valor;
+                document.getElementById('mrrPotencialSub').textContent = tenant.plan.toUpperCase();
+                document.getElementById('mrrPrueba').textContent = tenant.estado_pago;
+                document.getElementById('mrrPruebaSub').textContent = tenant.estado;
+                const fechaFin = tenant.fecha_fin_prueba ? new Date(tenant.fecha_fin_prueba).toLocaleDateString('es-PE') : '-';
+                document.getElementById('mrrVencidos').textContent = fechaFin;
+                document.getElementById('mrrVencidosSub').textContent = 'Fin de prueba';
+            }
+            
+            function renderTenantStorage(tenant) {
+                const container = document.getElementById('storageList');
+                const storageUsado = tenant.almacenamiento_usado || 0;
+                const storageLimite = tenant.almacenamiento_limite || 5368709120;
+                const porcentaje = (storageUsado / storageLimite) * 100;
+                const crmSize = storageUsado * 0.1;
+                const imageSize = storageUsado * 0.3;
+                const docSize = storageUsado * 0.4;
+                const attachSize = storageUsado * 0.2;
+                const alertClass = porcentaje >= 85 ? 'critical' : (porcentaje >= 80 ? 'warning' : 'none');
+                const alertMsg = porcentaje >= 85 ? '🔴 Crítico: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : (porcentaje >= 80 ? '⚠️ Alerta: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : '');
+                
+                let html = '<div class="storage-bar-container">';
+                html += '<div class="storage-bar-label"><span class="name">' + tenant.nombre_empresa + '</span><span class="usage">' + formatBytes(storageUsado) + ' de ' + formatBytes(storageLimite) + ' (' + porcentaje.toFixed(1) + '%)</span></div>';
+                html += '<div class="storage-bar">';
+                html += '<div class="storage-segment crm" style="width:' + (crmSize/storageLimite*100) + '%"></div>';
+                html += '<div class="storage-segment images" style="width:' + (imageSize/storageLimite*100) + '%"></div>';
+                html += '<div class="storage-segment documents" style="width:' + (docSize/storageLimite*100) + '%"></div>';
+                html += '<div class="storage-segment attachments" style="width:' + (attachSize/storageLimite*100) + '%"></div>';
+                html += '</div>';
+                if (alertMsg && alertClass !== 'none') { html += '<div class="storage-alert ' + alertClass + '">' + alertMsg + '</div>'; }
+                html += '</div>';
+                container.innerHTML = html;
+            }
+            
+            function renderTenantPipeline(tenant) {
+                const board = document.getElementById('pipelineBoard');
+                const etapa = etapasComerciales.find(e => e.id === (tenant.etapa_comercial || 'ganado'));
+                const valor = tenant.valor_estimado || (precios[tenant.plan] || 0);
+                const vendedor = allUsers.find(u => u.id === tenant.id_vendedor_asignado);
+                
+                board.innerHTML = etapasComerciales.map(e => {
+                    const isActive = e.id === (tenant.etapa_comercial || 'ganado');
+                    const cardHtml = isActive ? '<div class="pipeline-card" style="border-left-color:' + e.color + ';"><div class="pipeline-card-title">' + tenant.nombre_empresa + '</div><div class="pipeline-card-value">S/ ' + valor + '/mes</div>' + (vendedor ? '<div style="font-size:11px; color:#718096; margin-top:4px;">👤 ' + vendedor.nombre_completo + '</div>' : '') + '</div>' : '<div style="text-align:center; padding:20px; color:#A0AEC0; font-size:12px;">-</div>';
+                    return '<div class="pipeline-stage"><div class="pipeline-stage-header"><span style="color:' + e.color + ';">' + e.nombre + '</span><span class="pipeline-count">' + (isActive ? '1' : '0') + '</span></div>' + cardHtml + '</div>';
+                }).join('');
+            }
+            
             function renderRevenue() {
                 const pagando = allTenants.filter(t => t.estado_pago === 'al_dia' && t.estado === 'activo');
                 const enPrueba = allTenants.filter(t => t.estado_pago === 'prueba');
@@ -252,21 +354,10 @@
             }
             function renderStorage() {
                 const container = document.getElementById('storageList');
-                const viewAllBtn = document.getElementById('viewAllStorageBtn');
                 if (allTenants.length === 0) { container.innerHTML = '<div class="empty-state">Sin tenants</div>'; return; }
-                
-                // Ordenar por uso (mayor a menor)
                 const sortedTenants = [...allTenants].sort((a, b) => (b.almacenamiento_usado || 0) - (a.almacenamiento_usado || 0));
-                
-                // Mostrar top 2 o todos según el estado
-                const tenantsToShow = showAllStorage ? sortedTenants : sortedTenants.slice(0, 2);
-                
-                // Mostrar/ocultar botón "Ver todos"
-                viewAllBtn.style.display = allTenants.length > 2 ? 'block' : 'none';
-                viewAllBtn.textContent = showAllStorage ? '🔼 Ver menos' : '📋 Ver todos los clientes (' + allTenants.length + ')';
-                
                 let html = '';
-                tenantsToShow.forEach(t => {
+                sortedTenants.forEach(t => {
                     const storageUsado = t.almacenamiento_usado || 0;
                     const storageLimite = t.almacenamiento_limite || 5368709120;
                     const porcentaje = (storageUsado / storageLimite) * 100;
@@ -276,14 +367,8 @@
                     const attachSize = storageUsado * 0.2;
                     const alertClass = porcentaje >= 85 ? 'critical' : (porcentaje >= 80 ? 'warning' : 'none');
                     const alertMsg = porcentaje >= 85 ? '🔴 Crítico: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : (porcentaje >= 80 ? '⚠️ Alerta: Solo queda ' + (100 - porcentaje).toFixed(0) + '% libre' : '');
-                    const isFiltered = filteredTenantId === t.id;
-                    
-                    html += '<div class="storage-bar-container' + (isFiltered ? ' tenant-filtered' : '') + '" id="storage-' + t.id + '">';
-                    html += '<div class="storage-bar-label">';
-                    html += '<span class="name" onclick="filterByTenant(\'' + t.id + '\')">' + t.nombre_empresa + '</span>';
-                    html += '<span class="usage">' + formatBytes(storageUsado) + ' de ' + formatBytes(storageLimite) + ' (' + porcentaje.toFixed(1) + '%)</span>';
-                    html += '<span class="actions"><a class="action-link" onclick="filterByTenant(\'' + t.id + '\')">👁️ Ver</a> · <a class="action-link" onclick="window.location.href=\'tenants.html\'">✏️ Editar</a></span>';
-                    html += '</div>';
+                    html += '<div class="storage-bar-container">';
+                    html += '<div class="storage-bar-label"><span class="name">' + t.nombre_empresa + '</span><span class="usage">' + formatBytes(storageUsado) + ' de ' + formatBytes(storageLimite) + ' (' + porcentaje.toFixed(1) + '%)</span></div>';
                     html += '<div class="storage-bar">';
                     html += '<div class="storage-segment crm" style="width:' + (crmSize/storageLimite*100) + '%"></div>';
                     html += '<div class="storage-segment images" style="width:' + (imageSize/storageLimite*100) + '%"></div>';
@@ -296,14 +381,6 @@
                 container.innerHTML = html;
             }
             function formatBytes(bytes) { if (!bytes) return '0 B'; const k = 1024; const sizes = ['B', 'KB', 'MB', 'GB']; const i = Math.floor(Math.log(bytes) / Math.log(k)); return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]; }
-            window.toggleViewAllStorage = function() { showAllStorage = !showAllStorage; renderStorage(); };
-            window.filterByTenant = function(tenantId) {
-                filteredTenantId = tenantId;
-                renderStorage();
-                renderTenantsTable();
-                const element = document.getElementById('storage-' + tenantId);
-                if (element) { element.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-            };
             function renderPipeline() {
                 const board = document.getElementById('pipelineBoard');
                 board.innerHTML = etapasComerciales.map(etapa => {
@@ -311,52 +388,22 @@
                     const cardsHtml = tenantsEtapa.length === 0 ? '<div style="text-align:center; padding:20px; color:#A0AEC0; font-size:12px;">Sin tenants</div>' : tenantsEtapa.map(t => {
                         const vendedor = allUsers.find(u => u.id === t.id_vendedor_asignado);
                         const valor = t.valor_estimado || (precios[t.plan] || 0);
-                        return '<div class="pipeline-card" draggable="true" data-id="' + t.id + '" data-etapa="' + etapa.id + '" style="border-left-color:' + etapa.color + ';" ondblclick="window.location.href=\'tenants.html\'"><div class="pipeline-card-title">' + t.nombre_empresa + '</div><div class="pipeline-card-value">S/ ' + valor + '/mes</div>' + (vendedor ? '<div style="font-size:11px; color:#718096; margin-top:4px;">👤 ' + vendedor.nombre_completo + '</div>' : '') + '</div>';
+                        return '<div class="pipeline-card" style="border-left-color:' + etapa.color + ';" onclick="window.location.href=\'dashboard.html?tenant_id=' + t.id + '\'"><div class="pipeline-card-title">' + t.nombre_empresa + '</div><div class="pipeline-card-value">S/ ' + valor + '/mes</div>' + (vendedor ? '<div style="font-size:11px; color:#718096; margin-top:4px;">👤 ' + vendedor.nombre_completo + '</div>' : '') + '</div>';
                     }).join('');
-                    return '<div class="pipeline-stage" data-etapa="' + etapa.id + '"><div class="pipeline-stage-header"><span style="color:' + etapa.color + ';">' + etapa.nombre + '</span><span class="pipeline-count">' + tenantsEtapa.length + '</span></div>' + cardsHtml + '</div>';
+                    return '<div class="pipeline-stage"><div class="pipeline-stage-header"><span style="color:' + etapa.color + ';">' + etapa.nombre + '</span><span class="pipeline-count">' + tenantsEtapa.length + '</span></div>' + cardsHtml + '</div>';
                 }).join('');
-                setupPipelineDragDrop();
-            }
-            function setupPipelineDragDrop() {
-                let draggedId = null;
-                document.querySelectorAll('.pipeline-card').forEach(card => {
-                    card.addEventListener('dragstart', function(e) { draggedId = this.dataset.id; this.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
-                    card.addEventListener('dragend', function() { this.classList.remove('dragging'); document.querySelectorAll('.pipeline-stage').forEach(s => s.classList.remove('drag-over')); });
-                });
-                document.querySelectorAll('.pipeline-stage').forEach(stage => {
-                    stage.addEventListener('dragover', function(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; this.classList.add('drag-over'); });
-                    stage.addEventListener('dragleave', function() { this.classList.remove('drag-over'); });
-                    stage.addEventListener('drop', async function(e) {
-                        e.preventDefault(); this.classList.remove('drag-over');
-                        const newEtapa = this.dataset.etapa;
-                        if (!draggedId || !newEtapa) return;
-                        const card = document.querySelector('.pipeline-card[data-id="' + draggedId + '"]');
-                        const oldEtapa = card ? card.dataset.etapa : null;
-                        if (oldEtapa === newEtapa) return;
-                        try {
-                            const { error } = await supabaseClient.from('tenants').update({ etapa_comercial: newEtapa }).eq('id', draggedId);
-                            if (error) throw error;
-                            await loadTenants();
-                            renderPipeline();
-                            renderTenantsTable();
-                        } catch (error) { alert('❌ Error al mover: ' + error.message); }
-                        draggedId = null;
-                    });
-                });
             }
             function renderTenantsTable() {
                 const container = document.getElementById('tenantsTableContainer');
-                let tenantsToShow = allTenants;
-                if (filteredTenantId) { tenantsToShow = allTenants.filter(t => t.id === filteredTenantId); }
-                if (tenantsToShow.length === 0) { container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div>Aún no hay tenants</div></div>'; return; }
+                if (allTenants.length === 0) { container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div>Aún no hay tenants</div></div>'; return; }
                 let html = '<table><thead><tr><th>Empresa</th><th>Plan</th><th>Estado</th><th>Pago</th><th>Etapa</th><th>Valor/mes</th><th>Acciones</th></tr></thead><tbody>';
-                tenantsToShow.forEach(t => {
+                allTenants.forEach(t => {
                     const planBadge = t.plan === 'enterprise' ? 'badge-info' : (t.plan === 'pro' ? 'badge-success' : 'badge-warning');
                     const estadoBadge = t.estado === 'activo' ? 'badge-success' : (t.estado === 'suspendido' ? 'badge-warning' : 'badge-danger');
                     const pagoBadge = t.estado_pago === 'al_dia' ? 'badge-success' : (t.estado_pago === 'prueba' ? 'badge-info' : 'badge-danger');
                     const etapa = etapasComerciales.find(e => e.id === (t.etapa_comercial || 'ganado'));
                     const valor = t.valor_estimado || (precios[t.plan] || 0);
-                    html += '<tr' + (filteredTenantId === t.id ? ' style="background:#EBF4FF;"' : '') + '><td><strong>' + t.nombre_empresa + '</strong></td><td><span class="badge ' + planBadge + '">' + t.plan.toUpperCase() + '</span></td><td><span class="badge ' + estadoBadge + '">' + t.estado + '</span></td><td><span class="badge ' + pagoBadge + '">' + t.estado_pago + '</span></td><td><span class="badge" style="background:' + (etapa ? etapa.color : '#A0AEC0') + '20; color:' + (etapa ? etapa.color : '#A0AEC0') + ';">' + (etapa ? etapa.nombre : 'Ganado') + '</span></td><td style="color:#38A169; font-weight:600;">S/ ' + valor + '</td><td><button class="action-btn" onclick="window.location.href=\'tenants.html\'">✏️ Editar</button></td></tr>';
+                    html += '<tr><td><strong>' + t.nombre_empresa + '</strong></td><td><span class="badge ' + planBadge + '">' + t.plan.toUpperCase() + '</span></td><td><span class="badge ' + estadoBadge + '">' + t.estado + '</span></td><td><span class="badge ' + pagoBadge + '">' + t.estado_pago + '</span></td><td><span class="badge" style="background:' + (etapa ? etapa.color : '#A0AEC0') + '20; color:' + (etapa ? etapa.color : '#A0AEC0') + ';">' + (etapa ? etapa.nombre : 'Ganado') + '</span></td><td style="color:#38A169; font-weight:600;">S/ ' + valor + '</td><td><button class="action-btn" onclick="window.location.href=\'dashboard.html?tenant_id=' + t.id + '\'">👁️ Ver</button></td></tr>';
                 });
                 html += '</tbody></table>';
                 container.innerHTML = html;
@@ -379,7 +426,7 @@
                     if (query.length < 2) { searchDropdown.classList.remove('show'); return; }
                     const filtered = allTenants.filter(t => t.nombre_empresa.toLowerCase().includes(query));
                     if (filtered.length === 0) { searchDropdown.classList.remove('show'); return; }
-                    searchDropdown.innerHTML = filtered.map(t => '<div class="search-result" onclick="filterByTenant(\'' + t.id + '\'); document.getElementById(\'searchDropdown\').classList.remove(\'show\'); document.getElementById(\'searchInput\').value = \'\';"><div><div class="company-name">' + t.nombre_empresa + '</div><div class="company-plan">' + t.plan.toUpperCase() + ' · ' + t.estado + '</div></div><div class="view-btn">👁️ Ver</div></div>').join('');
+                    searchDropdown.innerHTML = filtered.map(t => '<div class="search-result" onclick="window.location.href=\'dashboard.html?tenant_id=' + t.id + '\'"><div><div class="company-name">' + t.nombre_empresa + '</div><div class="company-plan">' + t.plan.toUpperCase() + ' · ' + t.estado + '</div></div><div class="view-btn">👁️ Ver Dashboard</div></div>').join('');
                     searchDropdown.classList.add('show');
                 });
                 document.addEventListener('click', function(e) { if (!e.target.closest('.search-container')) { searchDropdown.classList.remove('show'); } });
