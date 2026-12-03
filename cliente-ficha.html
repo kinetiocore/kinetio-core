@@ -100,12 +100,15 @@
         .image-preview { max-width: 100%; max-height: 150px; border-radius: 6px; margin-top: 10px; }
         .file-upload-area { border: 2px dashed #E2E8F0; border-radius: 6px; padding: 12px; text-align: center; cursor: pointer; margin-bottom: 10px; }
         .file-upload-area:hover { border-color: #4A90E2; background: #EBF4FF; }
+        .file-upload-area.disabled { border-color: #E53E3E; background: #FFF5F5; cursor: not-allowed; opacity: 0.6; }
         .file-list { margin-top: 10px; }
         .file-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #F7FAFC; border-radius: 6px; margin-bottom: 5px; font-size: 12px; }
         .upload-progress { margin-top: 10px; }
         .progress-bar { width: 100%; height: 8px; background: #E2E8F0; border-radius: 4px; overflow: hidden; margin-top: 5px; }
         .progress-fill { height: 100%; background: linear-gradient(90deg, #4A90E2, #50E3C2); transition: width 0.3s; }
         .progress-text { font-size: 11px; color: #718096; margin-top: 3px; }
+        .storage-warning { background: #FFFAF0; border-left: 4px solid #DD6B20; padding: 12px; border-radius: 6px; margin-bottom: 15px; font-size: 12px; color: #744210; }
+        .storage-warning.critical { background: #FFF5F5; border-left-color: #E53E3E; color: #742A2A; }
         .modal-adjunto { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 2000; align-items: center; justify-content: center; }
         .modal-adjunto.show { display: flex; }
         .modal-adjunto-content { background: white; border-radius: 12px; padding: 20px; width: 90%; max-width: 1000px; max-height: 90vh; overflow: auto; position: relative; }
@@ -189,6 +192,7 @@
                     <div class="timeline-form-container">
                         <div class="inline-form">
                             <h3>➕ Nueva Nota</h3>
+                            <div id="storageWarning" class="storage-warning" style="display:none;"></div>
                             <div class="form-group">
                                 <label>Tipo</label>
                                 <select id="notaTipo">
@@ -215,7 +219,7 @@
                                 <input type="file" id="imageFileInput" accept="image/*" style="display:none;">
                             </div>
                             <div class="form-group">
-                                <label>📄 Archivos (PDF, Word, Excel) - Vista previa disponible</label>
+                                <label>📄 Archivos (PDF, Word, Excel)</label>
                                 <div class="file-upload-area" id="fileUploadArea">
                                     <div>📁 Haz clic para subir</div>
                                 </div>
@@ -295,13 +299,14 @@
             const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
             const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
             const STORAGE_BUCKET = 'kinetio-attachments';
-            let currentTenantId = null, currentUserId = null, currentCompanyId = null, currentCompany = null, contactos = [], notas = [], allUsers = [], pastedImageBase64 = null, uploadedFiles = [];
+            const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB máximo por archivo
+            let currentTenantId = null, currentUserId = null, currentCompanyId = null, currentCompany = null, contactos = [], notas = [], allUsers = [], pastedImageBase64 = null, uploadedFiles = [], tenantStorageInfo = null;
             const params = new URLSearchParams(window.location.search);
             currentCompanyId = params.get('id');
             if (!currentCompanyId) { alert('No se especificó un cliente.'); window.location.href = 'clientes.html'; return; }
             supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
                 if (!session) { window.location.href = 'index.html'; }
-                else { await loadUserProfile(); await loadUsers(); await loadCompany(); await loadContactos(); await loadNotas(); renderAll(); setupMentionAutocomplete(); }
+                else { await loadUserProfile(); await loadUsers(); await loadCompany(); await loadTenantStorage(); await loadContactos(); await loadNotas(); renderAll(); setupMentionAutocomplete(); checkStorageWarning(); }
             });
             async function loadUserProfile() {
                 try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); currentTenantId = profile.id_tenant; } }
@@ -314,6 +319,10 @@
             async function loadCompany() {
                 try { const { data: company, error } = await supabaseClient.from('companies').select('*').eq('id', currentCompanyId).eq('id_tenant', currentTenantId).single(); if (error) throw error; currentCompany = company; document.getElementById('pageTitle').textContent = company.nombre_fantasia || company.razon_social; }
                 catch (error) { console.error('Error cargando empresa:', error); alert('Error: ' + error.message); window.location.href = 'clientes.html'; }
+            }
+            async function loadTenantStorage() {
+                try { const { data: tenant, error } = await supabaseClient.from('tenants').select('almacenamiento_usado, almacenamiento_limite').eq('id', currentTenantId).single(); if (error) throw error; tenantStorageInfo = tenant; }
+                catch (error) { console.error('Error cargando storage del tenant:', error); }
             }
             async function loadContactos() {
                 try { const { data, error } = await supabaseClient.from('contacts').select('*').eq('id_empresa', currentCompanyId).order('es_contacto_principal', { ascending: false }).order('fecha_creacion', { ascending: false }); if (error) throw error; contactos = data || []; }
@@ -331,6 +340,31 @@
                 } catch (error) { console.error('Error cargando notas:', error); }
             }
             function renderAll() { document.getElementById('loadingState').style.display = 'none'; document.getElementById('fichaContent').style.display = 'block'; renderEmpresaInfo(); renderContactos(); renderPipeline(); renderTimeline(); }
+            function checkStorageWarning() {
+                if (!tenantStorageInfo) return;
+                const usado = tenantStorageInfo.almacenamiento_usado || 0;
+                const limite = tenantStorageInfo.almacenamiento_limite || 5368709120;
+                const porcentaje = (usado / limite) * 100;
+                const warningDiv = document.getElementById('storageWarning');
+                const fileUploadArea = document.getElementById('fileUploadArea');
+                if (porcentaje >= 95) {
+                    warningDiv.className = 'storage-warning critical';
+                    warningDiv.innerHTML = '🔴 <strong>Almacenamiento casi lleno:</strong> Has usado ' + porcentaje.toFixed(1) + '% de tu cuota. Libera espacio o contacta a soporte para ampliar tu plan.';
+                    warningDiv.style.display = 'block';
+                    fileUploadArea.classList.add('disabled');
+                    fileUploadArea.querySelector('div').textContent = '🚫 Almacenamiento lleno - No se pueden subir archivos';
+                } else if (porcentaje >= 85) {
+                    warningDiv.className = 'storage-warning critical';
+                    warningDiv.innerHTML = '🔴 <strong>Almacenamiento crítico:</strong> Has usado ' + porcentaje.toFixed(1) + '% de tu cuota (' + formatBytes(usado) + ' de ' + formatBytes(limite) + '). Considera liberar espacio.';
+                    warningDiv.style.display = 'block';
+                } else if (porcentaje >= 80) {
+                    warningDiv.className = 'storage-warning';
+                    warningDiv.innerHTML = '⚠️ <strong>Almacenamiento alto:</strong> Has usado ' + porcentaje.toFixed(1) + '% de tu cuota (' + formatBytes(usado) + ' de ' + formatBytes(limite) + ').';
+                    warningDiv.style.display = 'block';
+                } else {
+                    warningDiv.style.display = 'none';
+                }
+            }
             function renderEmpresaInfo() {
                 const estadoBadge = currentCompany.estado === 'activo' ? 'badge-success' : (currentCompany.estado === 'prospecto' ? 'badge-warning' : 'badge-gray');
                 document.getElementById('empresaInfo').innerHTML = '<div class="info-item"><div class="info-label">Razón Social</div><div class="info-value">' + currentCompany.razon_social + '</div></div><div class="info-item"><div class="info-label">Nombre Fantasía</div><div class="info-value">' + (currentCompany.nombre_fantasia || '-') + '</div></div><div class="info-item"><div class="info-label">RUC/DNI</div><div class="info-value">' + (currentCompany.ruc_dni || '-') + '</div></div><div class="info-item"><div class="info-label">Estado</div><div class="info-value"><span class="badge ' + estadoBadge + '">' + currentCompany.estado + '</span></div></div><div class="info-item"><div class="info-label">Valor Estimado</div><div class="info-value" style="color:#38A169;">S/ ' + (currentCompany.valor_estimado || 0).toFixed(2) + '</div></div><div class="info-item"><div class="info-label">Creado el</div><div class="info-value">' + new Date(currentCompany.fecha_creacion).toLocaleDateString('es-PE') + '</div></div>';
@@ -400,11 +434,9 @@
                         } else if (a.tipo_archivo === 'application/pdf') {
                             html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 PDF · ' + formatBytes(a.tamano_bytes) + ' · Usa el scroll para navegar entre páginas</span></div><div class="adjunto-viewer-body"><iframe src="' + fileUrl + '" class="adjunto-pdf" frameborder="0" title="' + a.nombre_archivo + '"></iframe></div></div>';
                         } else if (a.tipo_archivo.includes('word') || a.tipo_archivo.includes('document') || a.nombre_archivo.endsWith('.doc') || a.nombre_archivo.endsWith('.docx')) {
-                            const gview = 'https://docs.google.com/gview?url=' + encodeURIComponent(fileUrl) + '&embedded=true';
-                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 Word · ' + formatBytes(a.tamano_bytes) + ' · Vista previa</span></div><div class="adjunto-viewer-body" style="background:white;"><iframe src="' + gview + '" class="adjunto-pdf" frameborder="0"></iframe></div></div>';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 Word · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div><div class="adjunto-viewer-body" style="background:white; padding:30px;"><div class="adjunto-doc"><div class="icon">📄</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Word en formato local. Descarga el archivo para verlo.</p></div></div></div>';
                         } else if (a.tipo_archivo.includes('excel') || a.tipo_archivo.includes('spreadsheet') || a.nombre_archivo.endsWith('.xls') || a.nombre_archivo.endsWith('.xlsx')) {
-                            const gview = 'https://docs.google.com/gview?url=' + encodeURIComponent(fileUrl) + '&embedded=true';
-                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📊 Excel · ' + formatBytes(a.tamano_bytes) + ' · Vista previa</span></div><div class="adjunto-viewer-body" style="background:white;"><iframe src="' + gview + '" class="adjunto-pdf" frameborder="0"></iframe></div></div>';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📊 Excel · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div><div class="adjunto-viewer-body" style="background:white; padding:30px;"><div class="adjunto-doc"><div class="icon">📊</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Excel en formato local. Descarga el archivo para verlo.</p></div></div></div>';
                         } else {
                             html += '<div class="adjunto-doc"><div class="icon">📁</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div></div>';
                         }
@@ -457,6 +489,23 @@
                 const contenido = document.getElementById('notaContenido').value.trim();
                 const esTarea = document.getElementById('notaEsTarea').checked;
                 if (!contenido) { alert('❌ El contenido es obligatorio'); return; }
+                // VALIDACIÓN DE STORAGE
+                if (tenantStorageInfo) {
+                    const usado = tenantStorageInfo.almacenamiento_usado || 0;
+                    const limite = tenantStorageInfo.almacenamiento_limite || 5368709120;
+                    const nuevoTamano = uploadedFiles.reduce((sum, f) => sum + f.tamano, 0);
+                    if (usado + nuevoTamano > limite) {
+                        alert('❌ No hay suficiente espacio de almacenamiento. Has usado ' + formatBytes(usado) + ' de ' + formatBytes(limite) + '. El archivo que intentas subir pesa ' + formatBytes(nuevoTamano) + '. Libera espacio o contacta a soporte para ampliar tu plan.');
+                        return;
+                    }
+                }
+                // VALIDACIÓN DE TAMAÑO MÁXIMO POR ARCHIVO
+                for (let f of uploadedFiles) {
+                    if (f.tamano > MAX_FILE_SIZE) {
+                        alert('❌ El archivo "' + f.nombre + '" excede el tamaño máximo de 50 MB.');
+                        return;
+                    }
+                }
                 const fechaVencimiento = esTarea && document.getElementById('notaFechaVencimiento').value ? new Date(document.getElementById('notaFechaVencimiento').value).toISOString() : null;
                 const data = { id_empresa: currentCompanyId, id_tenant: currentTenantId, id_usuario_autor: currentUserId, tipo: tipo, contenido: contenido, es_tarea: esTarea, fecha_vencimiento: fechaVencimiento, estado_tarea: esTarea ? 'pendiente' : null, imagen_base64: pastedImageBase64 };
                 try {
@@ -495,8 +544,10 @@
                     uploadedFiles = [];
                     btnGuardar.disabled = false;
                     btnGuardar.textContent = '💾 Guardar Nota';
+                    await loadTenantStorage();
                     await loadNotas();
                     renderTimeline();
+                    checkStorageWarning();
                     alert('✅ Nota guardada exitosamente');
                 } catch (error) { alert('❌ Error: ' + error.message); }
             };
@@ -521,8 +572,28 @@
             document.addEventListener('paste', function(e) { const items = e.clipboardData.items; for (let item of items) { if (item.type.startsWith('image/')) { const file = item.getAsFile(); const reader = new FileReader(); reader.onload = function(event) { pastedImageBase64 = event.target.result; document.getElementById('imagePreview').src = pastedImageBase64; document.getElementById('imagePreview').style.display = 'block'; }; reader.readAsDataURL(file); break; } } });
             const fileUploadArea = document.getElementById('fileUploadArea');
             const fileInput = document.getElementById('fileInput');
-            fileUploadArea.addEventListener('click', () => fileInput.click());
-            fileInput.addEventListener('change', function(e) { Array.from(e.target.files).forEach(file => { uploadedFiles.push({ file: file, tipo: file.type, nombre: file.name, tamano: file.size }); renderFileList(); }); });
+            fileUploadArea.addEventListener('click', () => { if (!fileUploadArea.classList.contains('disabled')) { fileInput.click(); } else { alert('⚠️ No se pueden subir archivos. Almacenamiento lleno.'); } });
+            fileInput.addEventListener('change', function(e) { 
+                const files = Array.from(e.target.files);
+                const nuevoTamanoTotal = files.reduce((sum, f) => sum + f.size, 0);
+                if (tenantStorageInfo) {
+                    const usado = tenantStorageInfo.almacenamiento_usado || 0;
+                    const limite = tenantStorageInfo.almacenamiento_limite || 5368709120;
+                    if (usado + nuevoTamanoTotal > limite) {
+                        alert('❌ No hay suficiente espacio. Necesitas ' + formatBytes(nuevoTamanoTotal) + ' pero solo tienes ' + formatBytes(limite - usado) + ' disponibles.');
+                        fileInput.value = '';
+                        return;
+                    }
+                }
+                files.forEach(file => {
+                    if (file.size > MAX_FILE_SIZE) {
+                        alert('⚠️ El archivo "' + file.name + '" excede 50 MB y no será subido.');
+                        return;
+                    }
+                    uploadedFiles.push({ file: file, tipo: file.type, nombre: file.name, tamano: file.size });
+                });
+                renderFileList();
+            });
             function renderFileList() { document.getElementById('fileList').innerHTML = uploadedFiles.map((f, i) => '<div class="file-item"><span>📄 ' + f.nombre + ' (' + formatBytes(f.tamano) + ')</span><button type="button" class="btn-danger btn-small" onclick="removeFile(' + i + ')">×</button></div>').join(''); }
             window.removeFile = function(index) { uploadedFiles.splice(index, 1); renderFileList(); };
         })();
