@@ -101,21 +101,31 @@
         .file-upload-area:hover { border-color: #4A90E2; background: #EBF4FF; }
         .file-list { margin-top: 10px; }
         .file-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #F7FAFC; border-radius: 6px; margin-bottom: 5px; font-size: 12px; }
-        .modal-adjunto { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center; }
+        
+        /* MODAL ADJUNTOS MEJORADO */
+        .modal-adjunto { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 2000; align-items: center; justify-content: center; }
         .modal-adjunto.show { display: flex; }
-        .modal-adjunto-content { background: white; border-radius: 12px; padding: 20px; max-width: 90%; max-height: 90%; overflow: auto; position: relative; }
-        .modal-adjunto-close { position: absolute; top: 10px; right: 15px; background: none; border: none; font-size: 28px; cursor: pointer; color: #718096; z-index: 10; }
-        .modal-adjunto-close:hover { color: #2D3748; }
-        .adjunto-image { max-width: 100%; max-height: 80vh; border-radius: 8px; }
-        .adjunto-pdf { width: 100%; height: 80vh; border: none; }
-        .adjunto-doc { text-align: center; padding: 40px; }
+        .modal-adjunto-content { background: white; border-radius: 12px; padding: 20px; width: 90%; max-width: 1000px; max-height: 90vh; overflow: auto; position: relative; }
+        .modal-adjunto-close { position: absolute; top: 10px; right: 15px; background: #E53E3E; border: none; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; cursor: pointer; color: white; z-index: 10; display: flex; align-items: center; justify-content: center; }
+        .modal-adjunto-close:hover { background: #C53030; }
+        .adjunto-image { max-width: 100%; max-height: 75vh; border-radius: 8px; margin: 0 auto; display: block; }
+        .adjunto-pdf { width: 100%; height: 75vh; border: 1px solid #E2E8F0; border-radius: 8px; }
+        .adjunto-doc-preview { width: 100%; height: 75vh; border: 1px solid #E2E8F0; border-radius: 8px; }
+        .adjunto-doc { text-align: center; padding: 30px; background: #F7FAFC; border-radius: 8px; }
         .adjunto-doc .icon { font-size: 64px; margin-bottom: 15px; }
-        .adjunto-doc .name { font-size: 18px; font-weight: 600; margin-bottom: 20px; }
-        .adjunto-list { display: flex; flex-direction: column; gap: 15px; }
-        .adjunto-item { border-bottom: 1px solid #E2E8F0; padding-bottom: 15px; }
+        .adjunto-doc .name { font-size: 16px; font-weight: 600; margin-bottom: 10px; word-break: break-all; }
+        .adjunto-doc .size { font-size: 12px; color: #718096; margin-bottom: 20px; }
+        .adjunto-list { display: flex; flex-direction: column; gap: 20px; }
+        .adjunto-item { border-bottom: 1px solid #E2E8F0; padding-bottom: 20px; }
         .adjunto-item:last-child { border-bottom: none; }
-        .adjunto-download-btn { background: #4A90E2; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-top: 10px; }
-        .adjunto-download-btn:hover { background: #3182CE; }
+        .adjunto-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .adjunto-item-title { font-weight: 600; color: #2D3748; font-size: 14px; }
+        .adjunto-download-btn { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; transition: transform 0.2s; }
+        .adjunto-download-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
+        .adjunto-viewer-container { position: relative; }
+        .adjunto-viewer-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #F7FAFC; border-radius: 8px 8px 0 0; border: 1px solid #E2E8F0; border-bottom: none; }
+        .adjunto-viewer-toolbar .info { font-size: 12px; color: #718096; }
+        .adjunto-viewer-body { border: 1px solid #E2E8F0; border-radius: 0 0 8px 8px; overflow: hidden; }
         .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
         .modal.show { display: flex; }
         .modal-content { background: white; border-radius: 12px; padding: 30px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
@@ -123,7 +133,7 @@
         .modal-header h3 { font-size: 20px; color: #2D3748; }
         .close-btn { background: none; border: none; font-size: 24px; cursor: pointer; color: #718096; }
         .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
-        @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } .ficha-grid { grid-template-columns: 1fr; } .info-grid { grid-template-columns: 1fr; } .timeline-layout { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } .ficha-grid { grid-template-columns: 1fr; } .info-grid { grid-template-columns: 1fr; } .timeline-layout { grid-template-columns: 1fr; } .modal-adjunto-content { width: 95%; padding: 15px; } }
     </style>
 </head>
 <body>
@@ -266,7 +276,7 @@
     </div>
     <div id="modalAdjunto" class="modal-adjunto">
         <div class="modal-adjunto-content">
-            <button class="modal-adjunto-close" onclick="closeModalAdjunto()">&times;</button>
+            <button class="modal-adjunto-close" onclick="closeModalAdjunto()">✕</button>
             <div id="adjuntoContent"></div>
         </div>
     </div>
@@ -337,7 +347,6 @@
                     const tareaClass = n.es_tarea ? ' tarea' : '';
                     const tareaBadge = n.es_tarea ? '<span class="tarea-badge ' + (n.estado_tarea === 'completada' ? 'tarea-completada' : 'tarea-pendiente') + '">' + (n.estado_tarea || 'pendiente') + '</span>' : '';
                     const contenidoFormateado = formatearMenciones(n.contenido);
-                    // CORRECCIÓN: Mostrar indicador si hay imagen base64 O adjuntos
                     const tieneImagen = n.imagen_base64 ? true : false;
                     const totalAdjuntos = (n.attachments ? n.attachments.length : 0) + (tieneImagen ? 1 : 0);
                     const adjuntosHtml = totalAdjuntos > 0 ? '<div class="attachment-indicator" onclick="verAdjuntos(\'' + n.id + '\')">👁️ ' + totalAdjuntos + ' adjunto(s)</div>' : '';
@@ -346,29 +355,65 @@
             }
             function formatearMenciones(texto) {
                 if (!texto) return '';
-                let formateado = texto.replace(/@(\w+)/g, '<span class="mention-tag">@$1</span>');
-                return formateado;
+                return texto.replace(/@(\w+)/g, '<span class="mention-tag">@$1</span>');
             }
+            
+            // FUNCIÓN MEJORADA: Ver adjuntos con descarga
             window.verAdjuntos = function(notaId) {
                 const nota = notas.find(n => n.id === notaId);
                 if (!nota) return;
                 const content = document.getElementById('adjuntoContent');
-                let html = '<h3 style="margin-bottom:20px; color:#2D3748;">📎 Adjuntos de la nota</h3><div class="adjunto-list">';
+                let html = '<h2 style="margin-bottom:20px; color:#2D3748; padding-right:40px;">📎 Adjuntos de la nota</h2><div class="adjunto-list">';
+                let itemIndex = 0;
+                
                 // Mostrar imagen base64 si existe
                 if (nota.imagen_base64) {
-                    html += '<div class="adjunto-item"><h4 style="margin-bottom:10px; color:#718096; font-size:13px;">📷 Imagen pegada</h4><img src="' + nota.imagen_base64 + '" class="adjunto-image" alt="Imagen de la nota"></div>';
+                    itemIndex++;
+                    html += '<div class="adjunto-item">';
+                    html += '<div class="adjunto-item-header"><span class="adjunto-item-title">📷 Imagen pegada #' + itemIndex + '</span>';
+                    html += '<button class="adjunto-download-btn" onclick="descargarImagen(\'' + nota.id + '\', ' + itemIndex + ')">⬇️ Descargar imagen</button></div>';
+                    html += '<div class="adjunto-viewer-container">';
+                    html += '<div class="adjunto-viewer-body">';
+                    html += '<img src="' + nota.imagen_base64 + '" class="adjunto-image" id="img-' + nota.id + '-' + itemIndex + '" alt="Imagen de la nota">';
+                    html += '</div></div></div>';
                 }
+                
                 // Mostrar adjuntos de archivos
                 if (nota.attachments && nota.attachments.length > 0) {
                     nota.attachments.forEach(a => {
+                        itemIndex++;
                         html += '<div class="adjunto-item">';
+                        html += '<div class="adjunto-item-header"><span class="adjunto-item-title">📄 ' + a.nombre_archivo + '</span>';
+                        html += '<button class="adjunto-download-btn" onclick="descargarArchivo(\'' + a.url_archivo + '\', \'' + a.nombre_archivo.replace(/'/g, "\\'") + '\')">⬇️ Descargar</button></div>';
+                        
                         if (a.tipo_archivo.startsWith('image/')) {
+                            html += '<div class="adjunto-viewer-container">';
+                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen · ' + formatBytes(a.tamano_bytes) + ' · Scroll para ver completa</span></div>';
+                            html += '<div class="adjunto-viewer-body">';
                             html += '<img src="' + a.url_archivo + '" class="adjunto-image" alt="' + a.nombre_archivo + '">';
+                            html += '</div></div>';
                         } else if (a.tipo_archivo === 'application/pdf') {
+                            html += '<div class="adjunto-viewer-container">';
+                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📄 PDF · ' + formatBytes(a.tamano_bytes) + ' · Usa el scroll para navegar entre páginas</span></div>';
+                            html += '<div class="adjunto-viewer-body">';
                             html += '<embed src="' + a.url_archivo + '" type="application/pdf" class="adjunto-pdf">';
+                            html += '</div></div>';
+                        } else if (a.tipo_archivo.includes('word') || a.tipo_archivo.includes('document') || a.nombre_archivo.endsWith('.doc') || a.nombre_archivo.endsWith('.docx')) {
+                            const googleDocsUrl = 'https://docs.google.com/gview?url=' + encodeURIComponent(a.url_archivo) + '&embedded=true';
+                            html += '<div class="adjunto-viewer-container">';
+                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📄 Word · ' + formatBytes(a.tamano_bytes) + ' · Vista previa con Google Docs</span></div>';
+                            html += '<div class="adjunto-viewer-body">';
+                            html += '<iframe src="' + googleDocsUrl + '" class="adjunto-doc-preview" frameborder="0"></iframe>';
+                            html += '</div></div>';
+                        } else if (a.tipo_archivo.includes('excel') || a.tipo_archivo.includes('spreadsheet') || a.nombre_archivo.endsWith('.xls') || a.nombre_archivo.endsWith('.xlsx')) {
+                            const googleDocsUrl = 'https://docs.google.com/gview?url=' + encodeURIComponent(a.url_archivo) + '&embedded=true';
+                            html += '<div class="adjunto-viewer-container">';
+                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📊 Excel · ' + formatBytes(a.tamano_bytes) + ' · Vista previa con Google Docs</span></div>';
+                            html += '<div class="adjunto-viewer-body">';
+                            html += '<iframe src="' + googleDocsUrl + '" class="adjunto-doc-preview" frameborder="0"></iframe>';
+                            html += '</div></div>';
                         } else {
-                            const icon = a.tipo_archivo.includes('word') || a.nombre_archivo.endsWith('.doc') || a.nombre_archivo.endsWith('.docx') ? '📄' : (a.tipo_archivo.includes('excel') || a.nombre_archivo.endsWith('.xls') || a.nombre_archivo.endsWith('.xlsx') ? '📊' : '📁');
-                            html += '<div class="adjunto-doc"><div class="icon">' + icon + '</div><div class="name">' + a.nombre_archivo + '</div><button class="adjunto-download-btn" onclick="descargarArchivo(\'' + a.url_archivo + '\', \'' + a.nombre_archivo + '\')">⬇️ Descargar</button></div>';
+                            html += '<div class="adjunto-doc"><div class="icon">📁</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div></div>';
                         }
                         html += '</div>';
                     });
@@ -377,13 +422,40 @@
                 content.innerHTML = html;
                 document.getElementById('modalAdjunto').classList.add('show');
             };
+            
+            function formatBytes(bytes) {
+                if (!bytes) return '0 B';
+                const k = 1024;
+                const sizes = ['B', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+            }
+            
+            // Descargar imagen base64
+            window.descargarImagen = function(notaId, index) {
+                const nota = notas.find(n => n.id === notaId);
+                if (!nota || !nota.imagen_base64) return;
+                const a = document.createElement('a');
+                a.href = nota.imagen_base64;
+                a.download = 'imagen_nota_' + notaId.substring(0, 8) + '.png';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            };
+            
+            // Descargar archivo
             window.descargarArchivo = function(url, nombre) {
                 const a = document.createElement('a');
                 a.href = url;
                 a.download = nombre;
+                a.target = '_blank';
+                document.body.appendChild(a);
                 a.click();
+                setTimeout(() => { document.body.removeChild(a); }, 100);
             };
+            
             window.closeModalAdjunto = function() { document.getElementById('modalAdjunto').classList.remove('show'); };
+            
             function setupMentionAutocomplete() {
                 const textarea = document.getElementById('notaContenido');
                 const dropdown = document.getElementById('mentionDropdown');
@@ -401,7 +473,6 @@
                             dropdown.classList.add('show');
                             dropdown.querySelectorAll('.mention-option').forEach(opt => {
                                 opt.addEventListener('click', function() {
-                                    const userId = this.dataset.userid;
                                     const userName = this.dataset.username;
                                     const beforeMention = textarea.value.substring(0, mentionStart);
                                     const afterMention = textarea.value.substring(cursorPos);
