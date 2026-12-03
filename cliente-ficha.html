@@ -128,6 +128,7 @@
         .adjunto-viewer-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #F7FAFC; border-radius: 8px 8px 0 0; border: 1px solid #E2E8F0; border-bottom: none; }
         .adjunto-viewer-toolbar .info { font-size: 12px; color: #718096; }
         .adjunto-viewer-body { border: 1px solid #E2E8F0; border-radius: 0 0 8px 8px; overflow: hidden; background: #525659; }
+        .legacy-warning { background: #FFFAF0; border: 1px solid #F6AD55; color: #744210; padding: 12px; border-radius: 6px; font-size: 12px; margin-top: 10px; }
         .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
         .modal.show { display: flex; }
         .modal-content { background: white; border-radius: 12px; padding: 30px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
@@ -214,7 +215,7 @@
                                 <input type="file" id="imageFileInput" accept="image/*" style="display:none;">
                             </div>
                             <div class="form-group">
-                                <label>📄 Archivos (PDF, Word, Excel) - Sin límite de tamaño</label>
+                                <label>📄 Archivos (PDF, Word, Excel) - Vista previa disponible</label>
                                 <div class="file-upload-area" id="fileUploadArea">
                                     <div>📁 Haz clic para subir</div>
                                 </div>
@@ -364,7 +365,6 @@
                 if (!texto) return '';
                 return texto.replace(/@(\w+)/g, '<span class="mention-tag">@$1</span>');
             }
-            
             async function subirArchivoStorage(file, notaId) {
                 const fileExt = file.name.split('.').pop();
                 const fileName = `${notaId}/${Date.now()}.${fileExt}`;
@@ -374,7 +374,7 @@
                 const { data: { publicUrl } } = supabaseClient.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
                 return { url: publicUrl, path: filePath };
             }
-            
+            function esDataUrl(url) { return url && url.startsWith('data:'); }
             window.verAdjuntos = function(notaId) {
                 const nota = notas.find(n => n.id === notaId);
                 if (!nota) return;
@@ -383,21 +383,28 @@
                 let itemIndex = 0;
                 if (nota.imagen_base64) {
                     itemIndex++;
-                    html += '<div class="adjunto-item"><div class="adjunto-item-header"><span class="adjunto-item-title">📷 Imagen pegada #' + itemIndex + '</span><button class="adjunto-download-btn" onclick="descargarImagen(\'' + nota.id + '\')">⬇️ Descargar imagen</button></div><div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen · Haz clic derecho para guardar</span></div><div class="adjunto-viewer-body" style="background:white;"><img src="' + nota.imagen_base64 + '" class="adjunto-image" alt="Imagen de la nota"></div></div></div>';
+                    html += '<div class="adjunto-item"><div class="adjunto-item-header"><span class="adjunto-item-title">📷 Imagen pegada #' + itemIndex + '</span><button class="adjunto-download-btn" onclick="descargarImagen(\'' + nota.id + '\')">⬇️ Descargar imagen</button></div><div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen</span></div><div class="adjunto-viewer-body" style="background:white;"><img src="' + nota.imagen_base64 + '" class="adjunto-image" alt="Imagen de la nota"></div></div></div>';
                 }
                 if (nota.attachments && nota.attachments.length > 0) {
                     nota.attachments.forEach(a => {
                         itemIndex++;
                         const fileUrl = a.url_archivo;
-                        html += '<div class="adjunto-item"><div class="adjunto-item-header"><span class="adjunto-item-title">📄 ' + a.nombre_archivo + '</span><button class="adjunto-download-btn" onclick="descargarArchivo(\'' + fileUrl + '\', \'' + a.nombre_archivo.replace(/'/g, "\\'") + '\')">⬇️ Descargar</button></div>';
-                        if (a.tipo_archivo.startsWith('image/')) {
+                        const nombreSeguro = a.nombre_archivo.replace(/'/g, "\\'");
+                        const viejo = esDataUrl(fileUrl);
+                        html += '<div class="adjunto-item">';
+                        html += '<div class="adjunto-item-header"><span class="adjunto-item-title">📄 ' + a.nombre_archivo + '</span><button class="adjunto-download-btn" onclick="descargarArchivo(\'' + fileUrl + '\', \'' + nombreSeguro + '\')">⬇️ Descargar</button></div>';
+                        if (viejo) {
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">⚠️ Archivo antiguo</span></div><div class="adjunto-viewer-body" style="background:white; padding:30px;"><div class="adjunto-doc"><div class="icon">📄</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><div class="legacy-warning">⚠️ Este archivo fue subido con una versión anterior del sistema. La vista previa no está disponible para archivos antiguos. Usa el botón <strong>Descargar</strong> para verlo, o vuelve a subirlo en una nueva nota para habilitar la vista previa.</div></div></div></div>';
+                        } else if (a.tipo_archivo.startsWith('image/')) {
                             html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen · ' + formatBytes(a.tamano_bytes) + '</span></div><div class="adjunto-viewer-body" style="background:white;"><img src="' + fileUrl + '" class="adjunto-image" alt="' + a.nombre_archivo + '"></div></div>';
                         } else if (a.tipo_archivo === 'application/pdf') {
                             html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 PDF · ' + formatBytes(a.tamano_bytes) + ' · Usa el scroll para navegar entre páginas</span></div><div class="adjunto-viewer-body"><iframe src="' + fileUrl + '" class="adjunto-pdf" frameborder="0" title="' + a.nombre_archivo + '"></iframe></div></div>';
                         } else if (a.tipo_archivo.includes('word') || a.tipo_archivo.includes('document') || a.nombre_archivo.endsWith('.doc') || a.nombre_archivo.endsWith('.docx')) {
-                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 Word · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div><div class="adjunto-viewer-body" style="background:white; padding:30px;"><div class="adjunto-doc"><div class="icon">📄</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Word. Descarga el archivo para verlo.</p></div></div></div>';
+                            const gview = 'https://docs.google.com/gview?url=' + encodeURIComponent(fileUrl) + '&embedded=true';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 Word · ' + formatBytes(a.tamano_bytes) + ' · Vista previa</span></div><div class="adjunto-viewer-body" style="background:white;"><iframe src="' + gview + '" class="adjunto-pdf" frameborder="0"></iframe></div></div>';
                         } else if (a.tipo_archivo.includes('excel') || a.tipo_archivo.includes('spreadsheet') || a.nombre_archivo.endsWith('.xls') || a.nombre_archivo.endsWith('.xlsx')) {
-                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📊 Excel · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div><div class="adjunto-viewer-body" style="background:white; padding:30px;"><div class="adjunto-doc"><div class="icon">📊</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Excel. Descarga el archivo para verlo.</p></div></div></div>';
+                            const gview = 'https://docs.google.com/gview?url=' + encodeURIComponent(fileUrl) + '&embedded=true';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📊 Excel · ' + formatBytes(a.tamano_bytes) + ' · Vista previa</span></div><div class="adjunto-viewer-body" style="background:white;"><iframe src="' + gview + '" class="adjunto-pdf" frameborder="0"></iframe></div></div>';
                         } else {
                             html += '<div class="adjunto-doc"><div class="icon">📁</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div></div>';
                         }
@@ -471,7 +478,7 @@
                             progressFill.style.width = progress + '%';
                             progressText.textContent = 'Subiendo ' + Math.round(progress) + '% (' + (i + 1) + '/' + uploadedFiles.length + ')';
                             try {
-                                const { url, path } = await subirArchivoStorage(file, notaId);
+                                const { url } = await subirArchivoStorage(file, notaId);
                                 attachmentsToInsert.push({ id_nota: notaId, id_tenant: currentTenantId, tipo_archivo: uploadedFiles[i].tipo, nombre_archivo: uploadedFiles[i].nombre, url_archivo: url, tamano_bytes: uploadedFiles[i].tamano });
                             } catch (uploadError) { console.error('Error subiendo archivo:', uploadError); alert('⚠️ Error al subir ' + uploadedFiles[i].nombre + ': ' + uploadError.message); }
                         }
