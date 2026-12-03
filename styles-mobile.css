@@ -1,0 +1,175 @@
+/* ============================================================
+   KINETIO CORE - ESTILOS RESPONSIVE UNIVERSAL
+   Agregar a TODOS los archivos HTML antes de </head>
+   ============================================================ */
+
+/* Sidebar hamburguesa en móvil */
+.menu-toggle {
+    display: none;
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    z-index: 1000;
+    background: linear-gradient(135deg, #4A90E2, #50E3C2);
+    color: white;
+    border: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    font-size: 20px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+.sidebar-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.5);
+    z-index: 998;
+}
+
+/* Validaciones de formularios */
+.form-group input:invalid:not(:placeholder-shown),
+.form-group textarea:invalid:not(:placeholder-shown),
+.form-group select:invalid:not(:placeholder-shown) {
+    border-color: #E53E3E;
+}
+
+.form-group input:valid:not(:placeholder-shown),
+.form-group textarea:valid:not(:placeholder-shown) {
+    border-color: #38A169;
+}
+
+.validation-error {
+    color: #E53E3E;
+    font-size: 12px;
+    margin-top: 5px;
+    display: none;
+}
+
+.validation-error.show {
+    display: block;
+}
+
+/* Toast notifications */
+.toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: white;
+    padding: 15px 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    animation: slideIn 0.3s ease;
+    border-left: 4px solid #4A90E2;
+}
+
+.toast.success { border-left-color: #38A169; }
+.toast.error { border-left-color: #E53E3E; }
+.toast.warning { border-left-color: #DD6B20; }
+
+@keyframes slideIn {
+    from { transform: translateX(400px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
+/* Responsive móvil */
+@media (max-width: 768px) {
+    .menu-toggle { display: block; }
+    
+    .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.3s ease;
+        z-index: 999;
+    }
+    
+    .sidebar.open { transform: translateX(0); }
+    
+    .sidebar-overlay.show { display: block; }
+    
+    .main { margin-left: 0; padding: 20px; padding-top: 70px; }
+    
+    .topbar { flex-direction: column; gap: 10px; align-items: flex-start; }
+    
+    .topbar h1 { font-size: 22px; }
+    
+    .user-info { width: 100%; justify-content: space-between; }
+    
+    .revenue-grid { grid-template-columns: 1fr; }
+    
+    .revenue-value { font-size: 24px; }
+    
+    .ficha-grid { grid-template-columns: 1fr; }
+    
+    .info-grid { grid-template-columns: 1fr; }
+    
+    .timeline-layout { grid-template-columns: 1fr; }
+    
+    .timeline-form-container { position: static; }
+    
+    .form-row { grid-template-columns: 1fr; }
+    
+    .calendar-grid { grid-template-columns: repeat(7, 1fr); }
+    
+    .calendar-day { min-height: 60px; padding: 4px; }
+    
+    .day-number { font-size: 11px; }
+    
+    .event-chip { font-size: 9px; padding: 2px 4px; }
+    
+    .kanban-board { flex-direction: column; }
+    
+    .kanban-column { min-width: 100%; max-width: 100%; }
+    
+    .modal-content { width: 95%; padding: 20px; max-height: 95vh; }
+    
+    .modal-adjunto-content { width: 95%; padding: 15px; }
+    
+    .search-container { margin-bottom: 15px; }
+    
+    .stats-bar { flex-direction: column; gap: 8px; }
+    
+    .pipeline-board { flex-direction: column; }
+    
+    .pipeline-stage { min-width: 100%; max-width: 100%; }
+    
+    table { font-size: 12px; }
+    
+    th, td { padding: 8px 6px; }
+    
+    .action-btn { padding: 4px 8px; font-size: 11px; }
+    
+    .storage-header { flex-direction: column; align-items: flex-start; }
+    
+    .storage-legend { flex-wrap: wrap; }
+    
+    .capacity-header { flex-direction: column; align-items: flex-start; }
+    
+    .tenant-meta { flex-direction: column; gap: 8px; }
+    
+    .btn-primary, .btn-secondary { width: 100%; text-align: center; }
+    
+    .modal-footer { flex-direction: column; }
+    
+    .modal-footer-right { width: 100%; flex-direction: column; }
+}
+
+/* Tablet */
+@media (min-width: 769px) and (max-width: 1024px) {
+    .revenue-grid { grid-template-columns: repeat(2, 1fr); }
+    
+    .ficha-grid { grid-template-columns: 1fr; }
+    
+    .sidebar { width: 200px; }
+    
+    .main { margin-left: 200px; }
+}
