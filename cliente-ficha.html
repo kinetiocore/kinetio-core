@@ -27,6 +27,7 @@
         .back-btn:hover { background: #F7FAFC; }
         .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
         .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
         .btn-secondary { background: #E2E8F0; color: #2D3748; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; }
         .btn-danger { background: #E53E3E; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
         .btn-danger:hover { background: #C53030; }
@@ -101,14 +102,17 @@
         .file-upload-area:hover { border-color: #4A90E2; background: #EBF4FF; }
         .file-list { margin-top: 10px; }
         .file-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #F7FAFC; border-radius: 6px; margin-bottom: 5px; font-size: 12px; }
+        .upload-progress { margin-top: 10px; }
+        .progress-bar { width: 100%; height: 8px; background: #E2E8F0; border-radius: 4px; overflow: hidden; margin-top: 5px; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #4A90E2, #50E3C2); transition: width 0.3s; }
+        .progress-text { font-size: 11px; color: #718096; margin-top: 3px; }
         .modal-adjunto { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 2000; align-items: center; justify-content: center; }
         .modal-adjunto.show { display: flex; }
         .modal-adjunto-content { background: white; border-radius: 12px; padding: 20px; width: 90%; max-width: 1000px; max-height: 90vh; overflow: auto; position: relative; }
         .modal-adjunto-close { position: absolute; top: 10px; right: 15px; background: #E53E3E; border: none; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; cursor: pointer; color: white; z-index: 10; display: flex; align-items: center; justify-content: center; }
         .modal-adjunto-close:hover { background: #C53030; }
         .adjunto-image { max-width: 100%; max-height: 75vh; border-radius: 8px; margin: 0 auto; display: block; }
-        .adjunto-pdf { width: 100%; height: 75vh; border: 1px solid #E2E8F0; border-radius: 8px; }
-        .adjunto-doc-preview { width: 100%; height: 75vh; border: 1px solid #E2E8F0; border-radius: 8px; }
+        .adjunto-pdf { width: 100%; height: 75vh; border: none; }
         .adjunto-doc { text-align: center; padding: 30px; background: #F7FAFC; border-radius: 8px; }
         .adjunto-doc .icon { font-size: 64px; margin-bottom: 15px; }
         .adjunto-doc .name { font-size: 16px; font-weight: 600; margin-bottom: 10px; word-break: break-all; }
@@ -210,11 +214,15 @@
                                 <input type="file" id="imageFileInput" accept="image/*" style="display:none;">
                             </div>
                             <div class="form-group">
-                                <label>📄 Archivos (PDF, Word, Excel)</label>
+                                <label>📄 Archivos (PDF, Word, Excel) - Sin límite de tamaño</label>
                                 <div class="file-upload-area" id="fileUploadArea">
                                     <div>📁 Haz clic para subir</div>
                                 </div>
                                 <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.xls,.xlsx" style="display:none;">
+                                <div id="uploadProgress" class="upload-progress" style="display:none;">
+                                    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+                                    <div class="progress-text" id="progressText">Subiendo 0%</div>
+                                </div>
                                 <div class="file-list" id="fileList"></div>
                             </div>
                             <div class="toggle-group">
@@ -227,7 +235,7 @@
                                     <input type="datetime-local" id="notaFechaVencimiento">
                                 </div>
                             </div>
-                            <button class="btn-primary" style="width:100%;" onclick="guardarNotaInline()">💾 Guardar Nota</button>
+                            <button class="btn-primary" style="width:100%;" onclick="guardarNotaInline()" id="btnGuardarNota">💾 Guardar Nota</button>
                         </div>
                     </div>
                 </div>
@@ -285,6 +293,7 @@
             const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
             const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
             const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            const STORAGE_BUCKET = 'kinetio-attachments';
             let currentTenantId = null, currentUserId = null, currentCompanyId = null, currentCompany = null, contactos = [], notas = [], allUsers = [], pastedImageBase64 = null, uploadedFiles = [];
             const params = new URLSearchParams(window.location.search);
             currentCompanyId = params.get('id');
@@ -356,56 +365,39 @@
                 return texto.replace(/@(\w+)/g, '<span class="mention-tag">@$1</span>');
             }
             
+            async function subirArchivoStorage(file, notaId) {
+                const fileExt = file.name.split('.').pop();
+                const fileName = `${notaId}/${Date.now()}.${fileExt}`;
+                const filePath = `${currentTenantId}/${fileName}`;
+                const { data, error } = await supabaseClient.storage.from(STORAGE_BUCKET).upload(filePath, file, { cacheControl: '3600', upsert: false });
+                if (error) throw error;
+                const { data: { publicUrl } } = supabaseClient.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
+                return { url: publicUrl, path: filePath };
+            }
+            
             window.verAdjuntos = function(notaId) {
                 const nota = notas.find(n => n.id === notaId);
                 if (!nota) return;
                 const content = document.getElementById('adjuntoContent');
                 let html = '<h2 style="margin-bottom:20px; color:#2D3748; padding-right:40px;">📎 Adjuntos de la nota</h2><div class="adjunto-list">';
                 let itemIndex = 0;
-                
                 if (nota.imagen_base64) {
                     itemIndex++;
-                    html += '<div class="adjunto-item">';
-                    html += '<div class="adjunto-item-header"><span class="adjunto-item-title">📷 Imagen pegada #' + itemIndex + '</span>';
-                    html += '<button class="adjunto-download-btn" onclick="descargarImagen(\'' + nota.id + '\')">⬇️ Descargar imagen</button></div>';
-                    html += '<div class="adjunto-viewer-container">';
-                    html += '<div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen · Haz clic derecho para guardar</span></div>';
-                    html += '<div class="adjunto-viewer-body" style="background:white;">';
-                    html += '<img src="' + nota.imagen_base64 + '" class="adjunto-image" alt="Imagen de la nota">';
-                    html += '</div></div></div>';
+                    html += '<div class="adjunto-item"><div class="adjunto-item-header"><span class="adjunto-item-title">📷 Imagen pegada #' + itemIndex + '</span><button class="adjunto-download-btn" onclick="descargarImagen(\'' + nota.id + '\')">⬇️ Descargar imagen</button></div><div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen · Haz clic derecho para guardar</span></div><div class="adjunto-viewer-body" style="background:white;"><img src="' + nota.imagen_base64 + '" class="adjunto-image" alt="Imagen de la nota"></div></div></div>';
                 }
-                
                 if (nota.attachments && nota.attachments.length > 0) {
                     nota.attachments.forEach(a => {
                         itemIndex++;
-                        html += '<div class="adjunto-item">';
-                        html += '<div class="adjunto-item-header"><span class="adjunto-item-title">📄 ' + a.nombre_archivo + '</span>';
-                        html += '<button class="adjunto-download-btn" onclick="descargarArchivo(\'' + a.url_archivo + '\', \'' + a.nombre_archivo.replace(/'/g, "\\'") + '\')">⬇️ Descargar</button></div>';
-                        
+                        const fileUrl = a.url_archivo;
+                        html += '<div class="adjunto-item"><div class="adjunto-item-header"><span class="adjunto-item-title">📄 ' + a.nombre_archivo + '</span><button class="adjunto-download-btn" onclick="descargarArchivo(\'' + fileUrl + '\', \'' + a.nombre_archivo.replace(/'/g, "\\'") + '\')">⬇️ Descargar</button></div>';
                         if (a.tipo_archivo.startsWith('image/')) {
-                            html += '<div class="adjunto-viewer-container">';
-                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen · ' + formatBytes(a.tamano_bytes) + '</span></div>';
-                            html += '<div class="adjunto-viewer-body" style="background:white;">';
-                            html += '<img src="' + a.url_archivo + '" class="adjunto-image" alt="' + a.nombre_archivo + '">';
-                            html += '</div></div>';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📷 Imagen · ' + formatBytes(a.tamano_bytes) + '</span></div><div class="adjunto-viewer-body" style="background:white;"><img src="' + fileUrl + '" class="adjunto-image" alt="' + a.nombre_archivo + '"></div></div>';
                         } else if (a.tipo_archivo === 'application/pdf') {
-                            html += '<div class="adjunto-viewer-container">';
-                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📄 PDF · ' + formatBytes(a.tamano_bytes) + ' · Usa el scroll para navegar entre páginas</span></div>';
-                            html += '<div class="adjunto-viewer-body">';
-                            html += '<iframe src="' + a.url_archivo + '" class="adjunto-pdf" frameborder="0" title="' + a.nombre_archivo + '"></iframe>';
-                            html += '</div></div>';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 PDF · ' + formatBytes(a.tamano_bytes) + ' · Usa el scroll para navegar entre páginas</span></div><div class="adjunto-viewer-body"><iframe src="' + fileUrl + '" class="adjunto-pdf" frameborder="0" title="' + a.nombre_archivo + '"></iframe></div></div>';
                         } else if (a.tipo_archivo.includes('word') || a.tipo_archivo.includes('document') || a.nombre_archivo.endsWith('.doc') || a.nombre_archivo.endsWith('.docx')) {
-                            html += '<div class="adjunto-viewer-container">';
-                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📄 Word · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div>';
-                            html += '<div class="adjunto-viewer-body" style="background:white; padding:30px;">';
-                            html += '<div class="adjunto-doc"><div class="icon">📄</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Word en formato local. Descarga el archivo para verlo.</p></div>';
-                            html += '</div></div>';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📄 Word · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div><div class="adjunto-viewer-body" style="background:white; padding:30px;"><div class="adjunto-doc"><div class="icon">📄</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Word. Descarga el archivo para verlo.</p></div></div></div>';
                         } else if (a.tipo_archivo.includes('excel') || a.tipo_archivo.includes('spreadsheet') || a.nombre_archivo.endsWith('.xls') || a.nombre_archivo.endsWith('.xlsx')) {
-                            html += '<div class="adjunto-viewer-container">';
-                            html += '<div class="adjunto-viewer-toolbar"><span class="info">📊 Excel · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div>';
-                            html += '<div class="adjunto-viewer-body" style="background:white; padding:30px;">';
-                            html += '<div class="adjunto-doc"><div class="icon">📊</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Excel en formato local. Descarga el archivo para verlo.</p></div>';
-                            html += '</div></div>';
+                            html += '<div class="adjunto-viewer-container"><div class="adjunto-viewer-toolbar"><span class="info">📊 Excel · ' + formatBytes(a.tamano_bytes) + ' · Descarga para ver el contenido completo</span></div><div class="adjunto-viewer-body" style="background:white; padding:30px;"><div class="adjunto-doc"><div class="icon">📊</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div><p style="color:#718096; font-size:13px; margin-bottom:15px;">Vista previa no disponible para archivos Excel. Descarga el archivo para verlo.</p></div></div></div>';
                         } else {
                             html += '<div class="adjunto-doc"><div class="icon">📁</div><div class="name">' + a.nombre_archivo + '</div><div class="size">' + formatBytes(a.tamano_bytes) + '</div></div>';
                         }
@@ -416,38 +408,10 @@
                 content.innerHTML = html;
                 document.getElementById('modalAdjunto').classList.add('show');
             };
-            
-            function formatBytes(bytes) {
-                if (!bytes) return '0 B';
-                const k = 1024;
-                const sizes = ['B', 'KB', 'MB', 'GB'];
-                const i = Math.floor(Math.log(bytes) / Math.log(k));
-                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-            }
-            
-            window.descargarImagen = function(notaId) {
-                const nota = notas.find(n => n.id === notaId);
-                if (!nota || !nota.imagen_base64) return;
-                const a = document.createElement('a');
-                a.href = nota.imagen_base64;
-                a.download = 'imagen_nota_' + notaId.substring(0, 8) + '.png';
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-            };
-            
-            window.descargarArchivo = function(url, nombre) {
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = nombre;
-                a.target = '_blank';
-                document.body.appendChild(a);
-                a.click();
-                setTimeout(() => { document.body.removeChild(a); }, 100);
-            };
-            
+            function formatBytes(bytes) { if (!bytes) return '0 B'; const k = 1024; const sizes = ['B', 'KB', 'MB', 'GB']; const i = Math.floor(Math.log(bytes) / Math.log(k)); return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]; }
+            window.descargarImagen = function(notaId) { const nota = notas.find(n => n.id === notaId); if (!nota || !nota.imagen_base64) return; const a = document.createElement('a'); a.href = nota.imagen_base64; a.download = 'imagen_nota_' + notaId.substring(0, 8) + '.png'; document.body.appendChild(a); a.click(); document.body.removeChild(a); };
+            window.descargarArchivo = function(url, nombre) { const a = document.createElement('a'); a.href = url; a.download = nombre; a.target = '_blank'; document.body.appendChild(a); a.click(); setTimeout(() => { document.body.removeChild(a); }, 100); };
             window.closeModalAdjunto = function() { document.getElementById('modalAdjunto').classList.remove('show'); };
-            
             function setupMentionAutocomplete() {
                 const textarea = document.getElementById('notaContenido');
                 const dropdown = document.getElementById('mentionDropdown');
@@ -489,53 +453,49 @@
                 const fechaVencimiento = esTarea && document.getElementById('notaFechaVencimiento').value ? new Date(document.getElementById('notaFechaVencimiento').value).toISOString() : null;
                 const data = { id_empresa: currentCompanyId, id_tenant: currentTenantId, id_usuario_autor: currentUserId, tipo: tipo, contenido: contenido, es_tarea: esTarea, fecha_vencimiento: fechaVencimiento, estado_tarea: esTarea ? 'pendiente' : null, imagen_base64: pastedImageBase64 };
                 try {
+                    const btnGuardar = document.getElementById('btnGuardarNota');
+                    btnGuardar.disabled = true;
+                    btnGuardar.textContent = '⏳ Guardando...';
                     const { data: newNota, error } = await supabaseClient.from('notes').insert([data]).select().single();
                     if (error) throw error;
                     const notaId = newNota.id;
                     if (uploadedFiles.length > 0) {
-                        const attachmentsToInsert = uploadedFiles.map(f => ({ id_nota: notaId, id_tenant: currentTenantId, tipo_archivo: f.tipo, nombre_archivo: f.nombre, url_archivo: f.url, tamano_bytes: f.tamano }));
-                        await supabaseClient.from('note_attachments').insert(attachmentsToInsert);
+                        const progressDiv = document.getElementById('uploadProgress');
+                        const progressFill = document.getElementById('progressFill');
+                        const progressText = document.getElementById('progressText');
+                        progressDiv.style.display = 'block';
+                        const attachmentsToInsert = [];
+                        for (let i = 0; i < uploadedFiles.length; i++) {
+                            const file = uploadedFiles[i].file;
+                            const progress = ((i + 1) / uploadedFiles.length) * 100;
+                            progressFill.style.width = progress + '%';
+                            progressText.textContent = 'Subiendo ' + Math.round(progress) + '% (' + (i + 1) + '/' + uploadedFiles.length + ')';
+                            try {
+                                const { url, path } = await subirArchivoStorage(file, notaId);
+                                attachmentsToInsert.push({ id_nota: notaId, id_tenant: currentTenantId, tipo_archivo: uploadedFiles[i].tipo, nombre_archivo: uploadedFiles[i].nombre, url_archivo: url, tamano_bytes: uploadedFiles[i].tamano });
+                            } catch (uploadError) { console.error('Error subiendo archivo:', uploadError); alert('⚠️ Error al subir ' + uploadedFiles[i].nombre + ': ' + uploadError.message); }
+                        }
+                        if (attachmentsToInsert.length > 0) { await supabaseClient.from('note_attachments').insert(attachmentsToInsert); }
+                        progressDiv.style.display = 'none';
                     }
                     const menciones = extraerMenciones(contenido);
-                    if (menciones.length > 0) {
-                        const mentionsToInsert = menciones.map(uid => ({ id_nota: notaId, id_usuario_mencionado: uid, id_usuario_mencionador: currentUserId }));
-                        await supabaseClient.from('note_mentions').insert(mentionsToInsert);
-                    }
+                    if (menciones.length > 0) { const mentionsToInsert = menciones.map(uid => ({ id_nota: notaId, id_usuario_mencionado: uid, id_usuario_mencionador: currentUserId })); await supabaseClient.from('note_mentions').insert(mentionsToInsert); }
                     document.getElementById('notaContenido').value = '';
                     document.getElementById('imagePreview').style.display = 'none';
                     document.getElementById('imagePreview').src = '';
                     document.getElementById('fileList').innerHTML = '';
                     pastedImageBase64 = null;
                     uploadedFiles = [];
+                    btnGuardar.disabled = false;
+                    btnGuardar.textContent = '💾 Guardar Nota';
                     await loadNotas();
                     renderTimeline();
                     alert('✅ Nota guardada exitosamente');
                 } catch (error) { alert('❌ Error: ' + error.message); }
             };
-            function extraerMenciones(texto) {
-                const menciones = [];
-                const regex = /@(\w+)/g;
-                let match;
-                while ((match = regex.exec(texto)) !== null) {
-                    const nombre = match[1].toLowerCase();
-                    const usuario = allUsers.find(u => u.nombre_completo.toLowerCase().includes(nombre) && u.id !== currentUserId);
-                    if (usuario && !menciones.includes(usuario.id)) { menciones.push(usuario.id); }
-                }
-                return menciones;
-            }
+            function extraerMenciones(texto) { const menciones = []; const regex = /@(\w+)/g; let match; while ((match = regex.exec(texto)) !== null) { const nombre = match[1].toLowerCase(); const usuario = allUsers.find(u => u.nombre_completo.toLowerCase().includes(nombre) && u.id !== currentUserId); if (usuario && !menciones.includes(usuario.id)) { menciones.push(usuario.id); } } return menciones; }
             window.toggleTareaFields = function() { document.getElementById('tareaFields').style.display = document.getElementById('notaEsTarea').checked ? 'block' : 'none'; };
-            window.eliminarNotaDirecta = async function(notaId) {
-                if (!confirm('¿Eliminar esta nota? Esta acción no se puede deshacer.')) return;
-                try {
-                    await supabaseClient.from('note_attachments').delete().eq('id_nota', notaId);
-                    await supabaseClient.from('note_mentions').delete().eq('id_nota', notaId);
-                    const { error } = await supabaseClient.from('notes').delete().eq('id', notaId);
-                    if (error) throw error;
-                    await loadNotas();
-                    renderTimeline();
-                    alert('🗑️ Nota eliminada');
-                } catch (error) { alert('❌ Error: ' + error.message); }
-            };
+            window.eliminarNotaDirecta = async function(notaId) { if (!confirm('¿Eliminar esta nota? Esta acción no se puede deshacer.')) return; try { await supabaseClient.from('note_attachments').delete().eq('id_nota', notaId); await supabaseClient.from('note_mentions').delete().eq('id_nota', notaId); const { error } = await supabaseClient.from('notes').delete().eq('id', notaId); if (error) throw error; await loadNotas(); renderTimeline(); alert('🗑️ Nota eliminada'); } catch (error) { alert('❌ Error: ' + error.message); } };
             window.openModalEmpresa = function() { document.getElementById('editRazonSocial').value = currentCompany.razon_social || ''; document.getElementById('editNombreFantasia').value = currentCompany.nombre_fantasia || ''; document.getElementById('editRucDni').value = currentCompany.ruc_dni || ''; document.getElementById('editEstado').value = currentCompany.estado || 'prospecto'; document.getElementById('editEtapa').value = currentCompany.etapa_pipeline || 'prospecto'; document.getElementById('editValor').value = currentCompany.valor_estimado || 0; document.getElementById('modalEmpresa').classList.add('show'); };
             document.getElementById('formEmpresa').addEventListener('submit', async function(e) { e.preventDefault(); const data = { razon_social: document.getElementById('editRazonSocial').value.trim(), nombre_fantasia: document.getElementById('editNombreFantasia').value.trim(), ruc_dni: document.getElementById('editRucDni').value.trim(), estado: document.getElementById('editEstado').value, etapa_pipeline: document.getElementById('editEtapa').value, valor_estimado: parseFloat(document.getElementById('editValor').value) || 0, fecha_actualizacion: new Date().toISOString() }; try { const { error } = await supabaseClient.from('companies').update(data).eq('id', currentCompanyId); if (error) throw error; await loadCompany(); renderEmpresaInfo(); renderPipeline(); closeModal('modalEmpresa'); alert('✅ Empresa actualizada'); } catch (error) { alert('❌ Error: ' + error.message); } });
             window.openModalContacto = function() { document.getElementById('modalContactoTitle').textContent = 'Nuevo Contacto'; document.getElementById('btnEliminarContacto').style.display = 'none'; document.getElementById('editContactoId').value = ''; document.getElementById('formContacto').reset(); document.getElementById('modalContacto').classList.add('show'); };
@@ -555,8 +515,8 @@
             const fileUploadArea = document.getElementById('fileUploadArea');
             const fileInput = document.getElementById('fileInput');
             fileUploadArea.addEventListener('click', () => fileInput.click());
-            fileInput.addEventListener('change', function(e) { Array.from(e.target.files).forEach(file => { const reader = new FileReader(); reader.onload = function(event) { uploadedFiles.push({ tipo: file.type, nombre: file.name, url: event.target.result, tamano: file.size }); renderFileList(); }; reader.readAsDataURL(file); }); });
-            function renderFileList() { document.getElementById('fileList').innerHTML = uploadedFiles.map((f, i) => '<div class="file-item"><span>📄 ' + f.nombre + '</span><button type="button" class="btn-danger btn-small" onclick="removeFile(' + i + ')">×</button></div>').join(''); }
+            fileInput.addEventListener('change', function(e) { Array.from(e.target.files).forEach(file => { uploadedFiles.push({ file: file, tipo: file.type, nombre: file.name, tamano: file.size }); renderFileList(); }); });
+            function renderFileList() { document.getElementById('fileList').innerHTML = uploadedFiles.map((f, i) => '<div class="file-item"><span>📄 ' + f.nombre + ' (' + formatBytes(f.tamano) + ')</span><button type="button" class="btn-danger btn-small" onclick="removeFile(' + i + ')">×</button></div>').join(''); }
             window.removeFile = function(index) { uploadedFiles.splice(index, 1); renderFileList(); };
         })();
     </script>
