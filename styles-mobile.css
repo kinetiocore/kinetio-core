@@ -1,8 +1,8 @@
 /* ============================================================
-   KINETIO CORE - ESTILOS RESPONSIVE UNIVERSAL v2
+   KINETIO CORE - ESTILOS RESPONSIVE UNIVERSAL v3
+   Fix: título no se tapa con botón hamburguesa
    ============================================================ */
 
-/* Botón hamburguesa */
 .menu-toggle {
     display: none;
     position: fixed;
@@ -21,7 +21,6 @@
     line-height: 1;
 }
 
-/* Overlay */
 .sidebar-overlay {
     display: none;
     position: fixed;
@@ -32,7 +31,6 @@
 }
 .sidebar-overlay.show { display: block; }
 
-/* User dropdown */
 .user-dropdown {
     position: absolute;
     top: 100%;
@@ -61,7 +59,6 @@
 }
 .logout-btn-dropdown:hover { background: #C53030; }
 
-/* Botones de mover en kanban móvil */
 .move-buttons {
     display: none;
     justify-content: space-between;
@@ -81,24 +78,13 @@
 }
 .move-btn:hover { background: #3182CE; }
 
-/* Validaciones */
 .form-group input:invalid:not(:placeholder-shown),
-.form-group textarea:invalid:not(:placeholder-shown) {
-    border-color: #E53E3E;
-}
+.form-group textarea:invalid:not(:placeholder-shown) { border-color: #E53E3E; }
 .form-group input:valid:not(:placeholder-shown),
-.form-group textarea:valid:not(:placeholder-shown) {
-    border-color: #38A169;
-}
-.form-error {
-    color: #E53E3E;
-    font-size: 12px;
-    margin-top: 5px;
-    display: none;
-}
+.form-group textarea:valid:not(:placeholder-shown) { border-color: #38A169; }
+.form-error { color: #E53E3E; font-size: 12px; margin-top: 5px; display: none; }
 .form-error.show { display: block; }
 
-/* Toast */
 .toast {
     position: fixed;
     bottom: 20px;
@@ -138,7 +124,7 @@
     .main {
         margin-left: 0 !important;
         padding: 15px;
-        padding-top: 80px;
+        padding-top: 20px;
         width: 100%;
         overflow-x: hidden;
     }
@@ -150,25 +136,26 @@
         flex-wrap: wrap;
         gap: 10px;
         margin-bottom: 20px;
-        padding-top: 5px;
+        padding-top: 65px;
     }
     
     .topbar h1 { 
-        font-size: 20px; 
+        font-size: 22px; 
         flex: 1;
-        margin-top: 50px;
+        margin-top: 0;
         line-height: 1.2;
+        padding-right: 50px;
     }
     
     .user-info {
         position: relative;
         padding: 6px 10px;
-        margin-top: 50px;
+        margin-top: 0;
     }
     
     .user-avatar {
-        width: 36px;
-        height: 36px;
+        width: 40px;
+        height: 40px;
         cursor: pointer;
     }
     
@@ -218,8 +205,10 @@
     .modal-footer-right { width: 100%; flex-direction: column; }
     
     .calendar-day { min-height: 60px; padding: 4px; }
+    .calendar-day-header { padding: 8px 4px; font-size: 10px; }
     .day-number { font-size: 11px; }
     .event-chip { font-size: 9px; padding: 2px 4px; }
+    .event-time { font-size: 8px; }
     
     .kanban-board { flex-direction: column; }
     .kanban-column { min-width: 100%; max-width: 100%; }
@@ -227,11 +216,16 @@
     .content-container { padding: 16px; }
     .content-header { flex-direction: column; align-items: flex-start; gap: 10px; }
     .content-header h2 { font-size: 18px; }
+    
+    .calendar-header { flex-direction: column; align-items: flex-start; }
+    .view-buttons { width: 100%; justify-content: center; }
+    .view-btn { padding: 6px 10px; font-size: 12px; }
+    .auto-complete-badge { margin-left: 0; }
 }
 
 @media (max-width: 480px) {
     .revenue-grid { grid-template-columns: 1fr; }
-    .main { padding: 10px; padding-top: 75px; }
-    .topbar h1 { font-size: 18px; margin-top: 45px; }
-    .user-info { margin-top: 45px; }
+    .main { padding: 10px; padding-top: 15px; }
+    .topbar { padding-top: 60px; }
+    .topbar h1 { font-size: 20px; }
 }
