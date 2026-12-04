@@ -18,10 +18,12 @@
         .sidebar-menu li:hover { background: #EBF4FF; color: #4A90E2; }
         .sidebar-menu li.active { background: #4A90E2; color: white; }
         .main { margin-left: 250px; padding: 30px; min-height: 100vh; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 15px; }
-        .topbar h1 { font-size: 28px; color: #2D3748; }
+        .topbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; flex-wrap: wrap; gap: 10px; }
+        .topbar h1 { font-size: 28px; color: #2D3748; flex: 1; }
         .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative; cursor: pointer; }
         .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; flex-shrink: 0; }
+        .user-name { font-weight: 600; font-size: 14px; }
+        .user-role { font-size: 11px; color: #718096; }
         .content-container { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
         .content-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
         .content-header h2 { font-size: 20px; color: #2D3748; }
@@ -62,6 +64,17 @@
         .module-item:hover { background: #F7FAFC; }
         .module-item input { cursor: pointer; }
         .admin-badge { background: #4A90E2; color: white; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; margin-left: 10px; }
+        @media (max-width: 768px) {
+            .content-container { padding: 16px; }
+            .content-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .content-header h2 { font-size: 18px; }
+            .btn-primary { width: 100%; text-align: center; }
+            .form-row { grid-template-columns: 1fr; }
+            .modal-footer { flex-direction: column; }
+            .modal-footer .btn-secondary, .modal-footer .btn-primary, .modal-footer .btn-danger { width: 100%; }
+            .modules-grid { grid-template-columns: 1fr; }
+            .stats-bar { flex-direction: column; align-items: flex-start; gap: 8px; }
+        }
     </style>
 </head>
 <body>
@@ -79,13 +92,15 @@
     </div>
     <div class="main">
         <div class="topbar">
-    <h1>...</h1>
-    <div class="user-info">
-        <div class="user-avatar" id="userAvatar">F</div>
-        <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
-        <button class="logout-btn" onclick="logout()">Salir</button>
-    </div>
-</div>
+            <h1>Gestión de Tenants <span class="admin-badge" id="adminBadge" style="display:none;">SUPER ADMIN</span></h1>
+            <div class="user-info">
+                <div class="user-avatar" id="userAvatar">F</div>
+                <div>
+                    <div class="user-name" id="userName">Cargando...</div>
+                    <div class="user-role" id="userRole">-</div>
+                </div>
+                <button class="logout-btn" onclick="logout()" style="background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Salir</button>
+            </div>
         </div>
         <div id="accessWarning" style="display:none; background:#FFFAF0; border-left:4px solid #DD6B20; padding:15px; border-radius:8px; margin-bottom:20px; color:#744210;">
             ⚠️ <strong>Modo limitado:</strong> Esta página es solo para Super Admin. Puedes ver los tenants pero no editarlos.
@@ -151,32 +166,22 @@
             window.supabaseClient = supabaseClient;
             let currentUserId = null, currentUserRole = null, allTenants = [], isSuperAdmin = false;
             const precios = { basico: 79, pro: 149, enterprise: 349 };
-            
             supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
                 if (!session) { window.location.href = 'index.html'; return; }
                 await loadUserProfile();
-                // Ya no bloqueamos el acceso, solo mostramos modo limitado si no es super admin
                 await loadTenants();
             });
-            
             async function loadUserProfile() {
                 try {
                     const { data: { user } } = await supabaseClient.auth.getUser();
                     currentUserId = user.id;
                     const { data: profile, error } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single();
-                    if (error) {
-                        console.error('Error cargando perfil:', error);
-                        // Si no podemos cargar el perfil, asumimos que es super admin (caso edge)
-                        isSuperAdmin = true;
-                        currentUserRole = 'super_admin';
-                        return;
-                    }
+                    if (error) { console.error('Error cargando perfil:', error); isSuperAdmin = true; currentUserRole = 'super_admin'; return; }
                     if (profile) {
                         document.getElementById('userName').textContent = profile.nombre_completo;
                         document.getElementById('userRole').textContent = profile.rol;
                         document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase();
                         currentUserRole = profile.rol;
-                        // Verificar si es super admin (comparación flexible)
                         isSuperAdmin = profile.rol && profile.rol.toLowerCase().includes('super');
                         if (isSuperAdmin) {
                             document.getElementById('adminBadge').style.display = 'inline-block';
@@ -185,27 +190,17 @@
                             document.getElementById('accessWarning').style.display = 'block';
                         }
                     }
-                } catch (error) {
-                    console.error('Error en loadUserProfile:', error);
-                    isSuperAdmin = true; // Fallback
-                }
+                } catch (error) { console.error('Error en loadUserProfile:', error); isSuperAdmin = true; }
             }
-            
             async function loadTenants() {
                 try {
-                    let query = supabaseClient.from('tenants').select('*').order('fecha_creacion', { ascending: false });
-                    // Si no es super admin, solo puede ver tenants (no editar)
-                    const { data: tenants, error } = await query;
+                    const { data: tenants, error } = await supabaseClient.from('tenants').select('*').order('fecha_creacion', { ascending: false });
                     if (error) throw error;
                     allTenants = tenants || [];
                     renderTenantsTable();
                     updateStats();
-                } catch (error) {
-                    console.error('Error cargando tenants:', error);
-                    document.getElementById('tenantsTableContainer').innerHTML = '<div class="empty-state"><div class="empty-state-icon">❌</div><div>Error: ' + error.message + '</div></div>';
-                }
+                } catch (error) { console.error('Error cargando tenants:', error); document.getElementById('tenantsTableContainer').innerHTML = '<div class="empty-state"><div class="empty-state-icon">❌</div><div>Error: ' + error.message + '</div></div>'; }
             }
-            
             function updateStats() {
                 const total = allTenants.length;
                 const activos = allTenants.filter(t => t.estado === 'activo').length;
@@ -218,7 +213,6 @@
                 document.getElementById('statSuspendidos').textContent = suspendidos;
                 document.getElementById('statMRR').textContent = 'S/ ' + mrr;
             }
-            
             function renderTenantsTable() {
                 const container = document.getElementById('tenantsTableContainer');
                 if (!allTenants || allTenants.length === 0) { container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div>Aún no hay tenants. ¡Crea el primero!</div></div>'; return; }
@@ -235,13 +229,11 @@
                 html += '</tbody></table>';
                 container.innerHTML = html;
             }
-            
             window.openModalCrear = function() {
                 if (!isSuperAdmin) { alert('⛔ Solo Super Admin puede crear tenants.'); return; }
                 document.getElementById('formCrear').reset();
                 document.getElementById('modalCrear').classList.add('show');
             };
-            
             document.getElementById('formCrear').addEventListener('submit', async function(e) {
                 e.preventDefault();
                 if (!isSuperAdmin) { alert('⛔ Solo Super Admin.'); return; }
@@ -267,7 +259,6 @@
                     alert('✅ Tenant creado exitosamente. Período de prueba: 7 días.');
                 } catch (error) { alert('❌ Error: ' + error.message); }
             });
-            
             window.editarTenant = function(id) {
                 if (!isSuperAdmin) { alert('⛔ Solo Super Admin puede editar tenants.'); return; }
                 const t = allTenants.find(x => x.id === id);
@@ -281,7 +272,6 @@
                 document.getElementById('editarAlmacenamiento').value = (t.almacenamiento_limite / 1073741824).toFixed(0) || 5;
                 document.getElementById('modalEditar').classList.add('show');
             };
-            
             document.getElementById('formEditar').addEventListener('submit', async function(e) {
                 e.preventDefault();
                 if (!isSuperAdmin) { alert('⛔ Solo Super Admin.'); return; }
@@ -302,7 +292,6 @@
                     alert('✅ Tenant actualizado');
                 } catch (error) { alert('❌ Error: ' + error.message); }
             });
-            
             window.eliminarTenant = async function() {
                 if (!isSuperAdmin) { alert('⛔ Solo Super Admin.'); return; }
                 const tenantId = document.getElementById('editarTenantId').value;
@@ -318,7 +307,6 @@
                     alert('🗑️ Tenant eliminado');
                 } catch (error) { alert('❌ Error: ' + error.message); }
             };
-            
             window.closeModal = function(id) { document.getElementById(id).classList.remove('show'); };
             window.logout = async function() { await supabaseClient.auth.signOut(); localStorage.removeItem('kinetio_user'); window.location.href = 'index.html'; };
         })();
