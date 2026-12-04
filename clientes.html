@@ -2,36 +2,38 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kinetio Core - Clientes</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetio Core - Gestión de Clientes</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="stylesheet" href="styles-mobile.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F4F7F6; color: #2D3748; }
-        .sidebar { width: 250px; background: white; border-right: 1px solid #E2E8F0; padding: 20px; position: fixed; height: 100vh; overflow-y: auto; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F4F7F6; color: #2D3748; overflow-x: hidden; }
+        .sidebar { width: 250px; background: white; border-right: 1px solid #E2E8F0; padding: 20px; position: fixed; height: 100vh; overflow-y: auto; z-index: 1000; transition: transform 0.3s ease; }
         .sidebar-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #E2E8F0; }
-        .sidebar-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 20px; }
+        .sidebar-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 20px; flex-shrink: 0; }
         .sidebar-logo-text { font-weight: 700; color: #2D3748; }
         .sidebar-menu { list-style: none; }
         .sidebar-menu li { padding: 12px 16px; margin-bottom: 5px; border-radius: 8px; color: #718096; cursor: pointer; font-size: 14px; transition: all 0.2s; }
         .sidebar-menu li:hover { background: #EBF4FF; color: #4A90E2; }
         .sidebar-menu li.active { background: #4A90E2; color: white; }
-        .main { margin-left: 250px; padding: 30px; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
-        .topbar h1 { font-size: 28px; color: #2D3748; }
-        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; }
+        .main { margin-left: 250px; padding: 30px; min-height: 100vh; }
+        .topbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; flex-wrap: wrap; gap: 10px; }
+        .topbar h1 { font-size: 28px; color: #2D3748; flex: 1; margin-top: 5px; }
+        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative; cursor: pointer; margin-top: 5px; }
+        .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; flex-shrink: 0; }
+        .user-name { font-weight: 600; font-size: 14px; }
+        .user-role { font-size: 11px; color: #718096; }
         .logout-btn { background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px; }
         .logout-btn:hover { background: #C53030; }
         .content-container { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        .content-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .content-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
         .content-header h2 { font-size: 20px; color: #2D3748; }
         .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
         .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
-        table { width: 100%; border-collapse: collapse; }
-        th { background: #F7FAFC; padding: 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #718096; font-weight: 600; border-bottom: 2px solid #E2E8F0; }
-        td { padding: 14px 12px; border-bottom: 1px solid #E2E8F0; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; min-width: 600px; }
+        th { background: #F7FAFC; padding: 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #718096; font-weight: 600; border-bottom: 2px solid #E2E8F0; white-space: nowrap; }
+        td { padding: 14px 12px; border-bottom: 1px solid #E2E8F0; font-size: 14px; white-space: nowrap; }
         .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; }
         .badge-success { background: #C6F6D5; color: #22543D; }
         .badge-warning { background: #FEFCBF; color: #744210; }
@@ -53,16 +55,24 @@
         .form-hint { font-size: 11px; color: #718096; margin-top: 4px; }
         .form-error { font-size: 12px; color: #E53E3E; margin-top: 5px; display: none; }
         .form-error.show { display: block; }
-        .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+        .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
         .btn-secondary { background: #E2E8F0; color: #2D3748; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; }
         .search-bar { display: flex; gap: 10px; margin-bottom: 20px; }
         .search-bar input { flex: 1; padding: 10px 14px; border: 2px solid #E2E8F0; border-radius: 8px; font-size: 14px; }
         .search-bar input:focus { outline: none; border-color: #4A90E2; }
+        @media (max-width: 768px) {
+            .content-container { padding: 16px; }
+            .content-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .content-header h2 { font-size: 18px; }
+            .btn-primary { width: 100%; text-align: center; }
+            .search-bar { flex-direction: column; }
+            .form-row { grid-template-columns: 1fr; }
+            .modal-footer { flex-direction: column; }
+            .modal-footer .btn-secondary, .modal-footer .btn-primary { width: 100%; }
+        }
     </style>
 </head>
 <body>
-    <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
-    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
     <div class="sidebar" id="sidebar">
         <div class="sidebar-logo"><div class="sidebar-logo-icon">K</div><div class="sidebar-logo-text">Kinetio Core</div></div>
         <ul class="sidebar-menu">
@@ -77,20 +87,22 @@
     </div>
     <div class="main">
         <div class="topbar">
-    <h1>...</h1>
-    <div class="user-info">
-        <div class="user-avatar" id="userAvatar">F</div>
-        <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
-        <button class="logout-btn" onclick="logout()">Salir</button>
-    </div>
-</div>
+            <h1>Gestión de Clientes</h1>
+            <div class="user-info">
+                <div class="user-avatar" id="userAvatar">F</div>
+                <div>
+                    <div class="user-name" id="userName">Cargando...</div>
+                    <div class="user-role" id="userRole">-</div>
+                </div>
+                <button class="logout-btn" onclick="logout()">Salir</button>
+            </div>
         </div>
         <div class="content-container">
             <div class="content-header"><h2>📋 Lista de Clientes</h2><button class="btn-primary" onclick="openModal()">+ Nuevo Cliente</button></div>
             <div class="search-bar">
                 <input type="text" id="searchClientes" placeholder="🔍 Buscar por nombre, RUC o estado..." oninput="filtrarClientes()">
             </div>
-            <div id="clientesTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando clientes...</div></div></div>
+            <div id="clientesTableContainer" style="overflow-x: auto;"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando clientes...</div></div></div>
         </div>
     </div>
     <div id="modalNuevoCliente" class="modal">
@@ -133,6 +145,7 @@
             </form>
         </div>
     </div>
+    <script src="mobile-nav.js"></script>
     <script>
         (function() {
             'use strict';
@@ -181,7 +194,6 @@
             window.verCliente = function(id) { window.location.href = 'cliente-ficha.html?id=' + id; };
             window.editarCliente = function(id) { window.location.href = 'cliente-ficha.html?id=' + id; };
             window.logout = async function() { await supabaseClient.auth.signOut(); localStorage.removeItem('kinetio_user'); window.location.href = 'index.html'; };
-            window.toggleSidebar = function() { document.getElementById('sidebar').classList.toggle('open'); document.getElementById('sidebarOverlay').classList.toggle('show'); };
             function showToast(message, type) {
                 const toast = document.createElement('div');
                 toast.className = 'toast ' + type;
