@@ -2,40 +2,37 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Kinetio Core - Gestión de Tenants</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="styles-mobile.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F4F7F6; color: #2D3748; }
-        .sidebar { width: 250px; background: white; border-right: 1px solid #E2E8F0; padding: 20px; position: fixed; height: 100vh; overflow-y: auto; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F4F7F6; color: #2D3748; overflow-x: hidden; }
+        .sidebar { width: 250px; background: white; border-right: 1px solid #E2E8F0; padding: 20px; position: fixed; height: 100vh; overflow-y: auto; z-index: 1000; transition: transform 0.3s ease; }
         .sidebar-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #E2E8F0; }
-        .sidebar-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 20px; }
+        .sidebar-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 20px; flex-shrink: 0; }
         .sidebar-logo-text { font-weight: 700; color: #2D3748; }
         .sidebar-menu { list-style: none; }
         .sidebar-menu li { padding: 12px 16px; margin-bottom: 5px; border-radius: 8px; color: #718096; cursor: pointer; font-size: 14px; transition: all 0.2s; }
         .sidebar-menu li:hover { background: #EBF4FF; color: #4A90E2; }
         .sidebar-menu li.active { background: #4A90E2; color: white; }
-        .main { margin-left: 250px; padding: 30px; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        .main { margin-left: 250px; padding: 30px; min-height: 100vh; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 15px; }
         .topbar h1 { font-size: 28px; color: #2D3748; }
-        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; }
-        .logout-btn { background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px; }
-        .logout-btn:hover { background: #C53030; }
+        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative; cursor: pointer; }
+        .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; flex-shrink: 0; }
         .content-container { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        .content-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .content-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
         .content-header h2 { font-size: 20px; color: #2D3748; }
         .btn-primary { background: linear-gradient(135deg, #4A90E2, #50E3C2); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
         .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3); }
         .btn-secondary { background: #E2E8F0; color: #2D3748; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; }
         .btn-danger { background: #E53E3E; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
         .btn-danger:hover { background: #C53030; }
-        .btn-warning { background: #DD6B20; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
-        .btn-warning:hover { background: #C05621; }
-        table { width: 100%; border-collapse: collapse; }
-        th { background: #F7FAFC; padding: 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #718096; font-weight: 600; border-bottom: 2px solid #E2E8F0; }
-        td { padding: 14px 12px; border-bottom: 1px solid #E2E8F0; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; min-width: 600px; }
+        th { background: #F7FAFC; padding: 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #718096; font-weight: 600; border-bottom: 2px solid #E2E8F0; white-space: nowrap; }
+        td { padding: 14px 12px; border-bottom: 1px solid #E2E8F0; font-size: 14px; white-space: nowrap; }
         .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; }
         .badge-success { background: #C6F6D5; color: #22543D; }
         .badge-warning { background: #FEFCBF; color: #744210; }
@@ -58,27 +55,26 @@
         .form-group input, .form-group select { width: 100%; padding: 10px 12px; border: 2px solid #E2E8F0; border-radius: 8px; font-size: 14px; }
         .form-group input:focus, .form-group select:focus { outline: none; border-color: #4A90E2; }
         .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
-        .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+        .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
         .info-box { background: #EBF4FF; border-left: 4px solid #4A90E2; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; color: #2C5282; }
         .modules-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
         .module-item { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid #E2E8F0; border-radius: 8px; cursor: pointer; }
         .module-item:hover { background: #F7FAFC; }
         .module-item input { cursor: pointer; }
-        @media (max-width: 768px) { .sidebar { display: none; } .main { margin-left: 0; } }
     </style>
 </head>
 <body>
-    <div class="sidebar">
+    <div class="sidebar" id="sidebar">
         <div class="sidebar-logo"><div class="sidebar-logo-icon">K</div><div class="sidebar-logo-text">Kinetio Core</div></div>
         <ul class="sidebar-menu">
-    <li onclick="window.location.href='dashboard.html'">📊 Dashboard</li>
-    <li onclick="window.location.href='tenants.html'">🏢 Tenants</li>
-    <li onclick="window.location.href='clientes.html'">👤 CRM Clientes</li>
-    <li onclick="window.location.href='pipeline.html'">🔄 Pipeline CRM</li>
-    <li onclick="window.location.href='calendario.html'">📅 Calendario</li>
-    <li onclick="window.location.href='usuarios.html'">👥 Mi Equipo</li>
-    <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
-</ul>
+            <li onclick="window.location.href='dashboard.html'">📊 Dashboard</li>
+            <li class="active" onclick="window.location.href='tenants.html'">🏢 Tenants</li>
+            <li onclick="window.location.href='clientes.html'">👤 CRM Clientes</li>
+            <li onclick="window.location.href='pipeline.html'">🔄 Pipeline CRM</li>
+            <li onclick="window.location.href='calendario.html'">📅 Calendario</li>
+            <li onclick="window.location.href='usuarios.html'">👥 Mi Equipo</li>
+            <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
+        </ul>
     </div>
     <div class="main">
         <div class="topbar">
@@ -86,7 +82,7 @@
             <div class="user-info">
                 <div class="user-avatar" id="userAvatar">F</div>
                 <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
-                <button class="logout-btn" onclick="logout()">Salir</button>
+                <button class="logout-btn" onclick="logout()" style="background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px;">Salir</button>
             </div>
         </div>
         <div class="content-container">
@@ -98,7 +94,7 @@
                 <div class="stat-item">⏸️ Suspendidos: <strong id="statSuspendidos">0</strong></div>
                 <div class="stat-item">💰 MRR: <strong id="statMRR">S/ 0</strong></div>
             </div>
-            <div id="tenantsTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando tenants...</div></div></div>
+            <div id="tenantsTableContainer" style="overflow-x: auto;"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando tenants...</div></div></div>
         </div>
     </div>
     <div id="modalCrear" class="modal">
@@ -136,6 +132,7 @@
             </form>
         </div>
     </div>
+    <script src="mobile-nav.js"></script>
     <script>
         (function() {
             'use strict';
@@ -143,16 +140,17 @@
             const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
             const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
             const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            window.supabaseClient = supabaseClient;
             let currentUserId = null, currentUserRole = null, allTenants = [];
             const precios = { basico: 79, pro: 149, enterprise: 349 };
             supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
                 if (!session) { window.location.href = 'index.html'; return; }
                 await loadUserProfile();
-                if (currentUserRole !== 'super_admin') { alert('⛔ Acceso denegado. Solo Super Admin puede gestionar tenants.'); window.location.href = 'dashboard.html'; return; }
+                if (currentUserRole !== 'super_admin') { alert('⛔ Acceso denegado. Solo Super Admin.'); window.location.href = 'dashboard.html'; return; }
                 await loadTenants();
             });
             async function loadUserProfile() {
-                try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); currentUserRole = profile.rol; } }
+                try { const { data: { user } } = await supabaseClient.auth.getUser(); currentUserId = user.id; const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single(); if (profile) { document.getElementById('userName').textContent = profile.nombre_completo; document.getElementById('userRole').textContent = profile.rol; document.getElementById('userAvatar').textContent = profile.nombre_completo.charAt(0).toUpperCase(); } }
                 catch (error) { console.error('Error cargando perfil:', error); }
             }
             async function loadTenants() {
@@ -245,7 +243,7 @@
             window.eliminarTenant = async function() {
                 const tenantId = document.getElementById('editarTenantId').value;
                 if (!tenantId) return;
-                if (!confirm('⚠️ ¿Estás seguro de eliminar este tenant? Se eliminarán todos sus datos (usuarios, clientes, eventos). Esta acción NO se puede deshacer.')) return;
+                if (!confirm('⚠️ ¿Estás seguro de eliminar este tenant? Se eliminarán todos sus datos. Esta acción NO se puede deshacer.')) return;
                 try {
                     const { error: modulosError } = await supabaseClient.from('tenant_modules').delete().eq('id_tenant', tenantId);
                     if (modulosError) throw modulosError;
