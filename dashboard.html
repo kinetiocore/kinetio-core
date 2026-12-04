@@ -3,43 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kinetio Core - Dashboard</title>
+    <title>Kinetio Core - Torre de Control</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="styles-mobile.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F4F7F6; color: #2D3748; overflow-x: hidden; }
-        
-        /* Botón hamburguesa */
-        .menu-toggle {
-            display: none;
-            position: fixed;
-            top: 15px;
-            left: 15px;
-            z-index: 1001;
-            background: linear-gradient(135deg, #4A90E2, #50E3C2);
-            color: white;
-            border: none;
-            width: 44px;
-            height: 44px;
-            border-radius: 8px;
-            font-size: 22px;
-            cursor: pointer;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-            line-height: 1;
-        }
-        
-        /* Overlay */
-        .sidebar-overlay {
-            display: none;
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: rgba(0,0,0,0.5);
-            z-index: 999;
-        }
-        .sidebar-overlay.show { display: block; }
-        
-        /* Sidebar */
         .sidebar { width: 250px; background: white; border-right: 1px solid #E2E8F0; padding: 20px; position: fixed; height: 100vh; overflow-y: auto; z-index: 1000; transition: transform 0.3s ease; }
         .sidebar-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #E2E8F0; }
         .sidebar-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 20px; flex-shrink: 0; }
@@ -48,17 +17,15 @@
         .sidebar-menu li { padding: 12px 16px; margin-bottom: 5px; border-radius: 8px; color: #718096; cursor: pointer; font-size: 14px; transition: all 0.2s; }
         .sidebar-menu li:hover { background: #EBF4FF; color: #4A90E2; }
         .sidebar-menu li.active { background: #4A90E2; color: white; }
-        
         .main { margin-left: 250px; padding: 30px; min-height: 100vh; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 15px; }
-        .topbar h1 { font-size: 28px; color: #2D3748; }
-        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .topbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; flex-wrap: wrap; gap: 10px; }
+        .topbar h1 { font-size: 28px; color: #2D3748; flex: 1; margin-top: 5px; }
+        .user-info { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative; cursor: pointer; margin-top: 5px; }
         .user-avatar { width: 32px; height: 32px; background: linear-gradient(135deg, #4A90E2, #50E3C2); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 14px; flex-shrink: 0; }
         .user-name { font-weight: 600; font-size: 14px; }
         .user-role { font-size: 11px; color: #718096; }
         .logout-btn { background: #E53E3E; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-left: 10px; }
         .logout-btn:hover { background: #C53030; }
-        
         .back-to-all { background: #4A90E2; color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; margin-bottom: 20px; }
         .back-to-all:hover { background: #3182CE; }
         .tenant-header { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
@@ -66,7 +33,6 @@
         .tenant-meta { display: flex; gap: 20px; flex-wrap: wrap; }
         .tenant-meta-item { font-size: 14px; color: #718096; }
         .tenant-meta-item strong { color: #2D3748; }
-        
         .search-container { position: relative; margin-bottom: 30px; }
         .search-input { width: 100%; padding: 14px 20px; border: 2px solid #E2E8F0; border-radius: 12px; font-size: 15px; background: white; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
         .search-input:focus { outline: none; border-color: #4A90E2; }
@@ -78,7 +44,6 @@
         .search-result .company-name { font-weight: 600; color: #2D3748; font-size: 14px; }
         .search-result .company-plan { font-size: 12px; color: #718096; margin-top: 3px; }
         .search-result .view-btn { background: #4A90E2; color: white; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; }
-        
         .revenue-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px; }
         .revenue-card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative; overflow: hidden; }
         .revenue-card::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 4px; }
@@ -90,7 +55,6 @@
         .revenue-value { font-size: 32px; font-weight: 700; color: #2D3748; }
         .revenue-sub { font-size: 12px; color: #718096; margin-top: 5px; }
         .revenue-icon { position: absolute; top: 20px; right: 20px; font-size: 24px; opacity: 0.3; }
-        
         .capacity-panel { background: linear-gradient(135deg, #2D3748 0%, #4A5568 100%); color: white; border-radius: 12px; padding: 24px; margin-bottom: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
         .capacity-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
         .capacity-header h2 { font-size: 18px; color: white; }
@@ -112,7 +76,6 @@
         .top-client-item:last-child { border-bottom: none; }
         .top-client-item .name { color: white; }
         .top-client-item .usage { color: #50E3C2; font-weight: 600; }
-        
         .storage-section { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
         .storage-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
         .storage-header h2 { font-size: 20px; color: #2D3748; }
@@ -129,7 +92,6 @@
         .storage-segment.images { background: #38A169; }
         .storage-segment.documents { background: #DD6B20; }
         .storage-segment.attachments { background: #805AD5; }
-        
         .pipeline-section { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px; }
         .pipeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
         .pipeline-header h2 { font-size: 20px; color: #2D3748; }
@@ -143,7 +105,6 @@
         .pipeline-card:hover { transform: translateX(2px); box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
         .pipeline-card-title { font-weight: 600; font-size: 13px; color: #2D3748; margin-bottom: 4px; }
         .pipeline-card-value { font-size: 12px; color: #38A169; font-weight: 700; }
-        
         .table-container { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); overflow-x: auto; }
         .table-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         .table-header h2 { font-size: 20px; color: #2D3748; }
@@ -163,83 +124,24 @@
         .alert-box h3 { color: #C53030; font-size: 14px; margin-bottom: 8px; }
         .alert-box ul { margin-left: 20px; font-size: 13px; color: #742A2A; }
         .alert-box li { margin-bottom: 4px; }
-        
-        /* RESPONSIVE MÓVIL */
         @media (max-width: 768px) {
-            .menu-toggle { display: block; }
-            
-            .sidebar {
-                transform: translateX(-100%);
-                box-shadow: 2px 0 8px rgba(0,0,0,0.1);
-            }
-            .sidebar.open { transform: translateX(0); }
-            
-            .main {
-                margin-left: 0;
-                padding: 20px;
-                padding-top: 80px;
-            }
-            
-            .topbar {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 10px;
-                padding-top: 10px;
-            }
-            
-            .topbar h1 { font-size: 22px; }
-            
-            .user-info {
-                width: 100%;
-                justify-content: space-between;
-                padding: 10px 12px;
-            }
-            
-            .user-name { font-size: 13px; }
-            .user-role { font-size: 10px; }
-            .logout-btn { padding: 6px 12px; font-size: 12px; margin-left: 0; }
-            
             .revenue-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
             .revenue-card { padding: 16px; }
             .revenue-value { font-size: 24px; }
-            .revenue-label { font-size: 11px; }
-            .revenue-sub { font-size: 11px; }
-            
             .capacity-panel { padding: 16px; }
-            .capacity-header h2 { font-size: 16px; }
-            .capacity-info { font-size: 13px; }
-            
-            .storage-section { padding: 16px; }
-            .storage-header h2 { font-size: 18px; }
-            
-            .pipeline-section { padding: 16px; }
             .pipeline-board { flex-direction: column; }
             .pipeline-stage { min-width: 100%; max-width: 100%; }
-            
             .table-container { padding: 16px; }
-            
-            .search-container { margin-bottom: 20px; }
-            .search-input { padding: 12px 16px; font-size: 14px; }
-            
             .tenant-header { padding: 16px; }
-            .tenant-header h2 { font-size: 20px; }
             .tenant-meta { flex-direction: column; gap: 8px; }
-            
             .back-to-all { width: 100%; text-align: center; }
-            
-            .alert-box { padding: 12px; }
         }
-        
         @media (max-width: 480px) {
             .revenue-grid { grid-template-columns: 1fr; }
-            .main { padding: 15px; padding-top: 75px; }
         }
     </style>
 </head>
 <body>
-    <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
-    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
-    
     <div class="sidebar" id="sidebar">
         <div class="sidebar-logo"><div class="sidebar-logo-icon">K</div><div class="sidebar-logo-text">Kinetio Core</div></div>
         <ul class="sidebar-menu">
@@ -252,20 +154,19 @@
             <li onclick="window.location.href='configuracion.html'">⚙️ Configuración</li>
         </ul>
     </div>
-    
     <div class="main">
         <div class="topbar">
-    <h1>...</h1>
-    <div class="user-info">
-        <div class="user-avatar" id="userAvatar">F</div>
-        <div><div style="font-weight: 600; font-size: 14px;" id="userName">Cargando...</div><div style="font-size: 11px; color: #718096;" id="userRole">-</div></div>
-        <button class="logout-btn" onclick="logout()">Salir</button>
-    </div>
-</div>
+            <h1 id="dashboardTitle">Torre de Control</h1>
+            <div class="user-info">
+                <div class="user-avatar" id="userAvatar">F</div>
+                <div>
+                    <div class="user-name" id="userName">Cargando...</div>
+                    <div class="user-role" id="userRole">-</div>
+                </div>
+                <button class="logout-btn" onclick="logout()">Salir</button>
+            </div>
         </div>
-        
         <button class="back-to-all" id="backToAllBtn" style="display:none;" onclick="window.location.href='dashboard.html'">← Volver a vista general</button>
-        
         <div class="tenant-header" id="tenantHeader" style="display:none;">
             <h2 id="tenantName">-</h2>
             <div class="tenant-meta">
@@ -275,7 +176,6 @@
                 <div class="tenant-meta-item">Etapa: <strong id="tenantStage">-</strong></div>
             </div>
         </div>
-        
         <div class="capacity-panel" id="capacityPanel">
             <div class="capacity-header">
                 <h2>📦 Capacidad Física Total (Supabase)</h2>
@@ -285,27 +185,21 @@
                 <span class="used"><span id="capacityUsed">0 GB</span> usados de <span id="capacityTotal">1 GB</span> totales</span>
                 <span class="percent" id="capacityPercent">0%</span>
             </div>
-            <div class="capacity-bar">
-                <div class="capacity-fill" id="capacityFill" style="width: 0%"></div>
-            </div>
+            <div class="capacity-bar"><div class="capacity-fill" id="capacityFill" style="width: 0%"></div></div>
             <div id="capacityAlert"></div>
             <div class="capacity-top-clients" id="capacityTopClients"></div>
         </div>
-        
         <div class="search-container" id="searchContainer">
             <input type="text" class="search-input" id="searchInput" placeholder="🔍 Buscar cliente por nombre...">
             <div class="search-dropdown" id="searchDropdown"></div>
         </div>
-        
         <div id="alertContainer"></div>
-        
         <div class="revenue-grid" id="revenueGrid">
             <div class="revenue-card real"><div class="revenue-icon">💰</div><div class="revenue-label">MRR</div><div class="revenue-value" id="mrrReal">S/ 0</div><div class="revenue-sub" id="mrrRealSub">-</div></div>
             <div class="revenue-card potencial"><div class="revenue-icon">📈</div><div class="revenue-label">Valor/mes</div><div class="revenue-value" id="mrrPotencial">S/ 0</div><div class="revenue-sub" id="mrrPotencialSub">-</div></div>
             <div class="revenue-card prueba"><div class="revenue-icon">🧪</div><div class="revenue-label">Estado de Pago</div><div class="revenue-value" id="mrrPrueba">-</div><div class="revenue-sub" id="mrrPruebaSub">-</div></div>
             <div class="revenue-card vencido"><div class="revenue-icon">⚠️</div><div class="revenue-label">Prueba Vence</div><div class="revenue-value" id="mrrVencidos">-</div><div class="revenue-sub" id="mrrVencidosSub">-</div></div>
         </div>
-        
         <div class="storage-section" id="storageSection">
             <div class="storage-header">
                 <h2>💾 Cuota Contratada por Cliente</h2>
@@ -318,7 +212,6 @@
             </div>
             <div id="storageList"></div>
         </div>
-        
         <div class="pipeline-section">
             <div class="pipeline-header">
                 <h2>🔄 Etapa Comercial</h2>
@@ -326,13 +219,12 @@
             </div>
             <div class="pipeline-board" id="pipelineBoard"></div>
         </div>
-        
         <div class="table-container" id="tableContainer">
             <div class="table-header"><h2>🏢 Tenants</h2></div>
             <div id="tenantsTableContainer"><div class="empty-state"><div class="empty-state-icon">🔄</div><div>Cargando...</div></div></div>
         </div>
     </div>
-    
+    <script src="mobile-nav.js"></script>
     <script>
         (function() {
             'use strict';
@@ -340,6 +232,7 @@
             const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
             const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
             const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            window.supabaseClient = supabaseClient;
             let currentTenantId = null, currentUserId = null, currentUserRole = null, allTenants = [], allUsers = [], viewTenantId = null;
             const precios = { basico: 79, pro: 149, enterprise: 349 };
             const etapasComerciales = [
@@ -416,9 +309,9 @@
                 if (porcentaje >= 85) fill.classList.add('critical');
                 else if (porcentaje >= 80) fill.classList.add('warning');
                 const alertDiv = document.getElementById('capacityAlert');
-                if (porcentaje >= 85) { alertDiv.innerHTML = '<div class="capacity-alert critical">🔴 <strong>URGENTE:</strong> Estás al ' + porcentaje.toFixed(1) + '% de la capacidad física. Haz upgrade a Supabase Pro (S/ 95/mes) AHORA.</div>'; }
-                else if (porcentaje >= 80) { alertDiv.innerHTML = '<div class="capacity-alert warning">⚠️ <strong>Atención:</strong> Estás al ' + porcentaje.toFixed(1) + '% de la capacidad física. Planifica el upgrade pronto.</div>'; }
-                else { alertDiv.innerHTML = '<div class="capacity-alert">✅ <strong>Todo bien:</strong> Estás al ' + porcentaje.toFixed(1) + '% de la capacidad física del plan Free (1 GB). Tienes ' + formatBytes(CAPACIDAD_FISICA_TOTAL - totalUsado) + ' disponibles.</div>'; }
+                if (porcentaje >= 85) { alertDiv.innerHTML = '<div class="capacity-alert critical">🔴 <strong>URGENTE:</strong> Estás al ' + porcentaje.toFixed(1) + '%. Haz upgrade a Supabase Pro (S/ 95/mes) AHORA.</div>'; }
+                else if (porcentaje >= 80) { alertDiv.innerHTML = '<div class="capacity-alert warning">⚠️ <strong>Atención:</strong> Estás al ' + porcentaje.toFixed(1) + '%. Planifica el upgrade pronto.</div>'; }
+                else { alertDiv.innerHTML = '<div class="capacity-alert">✅ <strong>Todo bien:</strong> Estás al ' + porcentaje.toFixed(1) + '% del plan Free (1 GB). Tienes ' + formatBytes(CAPACIDAD_FISICA_TOTAL - totalUsado) + ' disponibles.</div>'; }
                 const sortedByUsage = [...allTenants].sort((a, b) => (b.almacenamiento_usado || 0) - (a.almacenamiento_usado || 0)).slice(0, 3);
                 const topClientsDiv = document.getElementById('capacityTopClients');
                 if (sortedByUsage.length > 0) {
@@ -541,10 +434,6 @@
                 });
                 document.addEventListener('click', function(e) { if (!e.target.closest('.search-container')) { searchDropdown.classList.remove('show'); } });
             }
-            window.toggleSidebar = function() {
-                document.getElementById('sidebar').classList.toggle('open');
-                document.getElementById('sidebarOverlay').classList.toggle('show');
-            };
             window.logout = async function() { await supabaseClient.auth.signOut(); localStorage.removeItem('kinetio_user'); window.location.href = 'index.html'; };
         })();
     </script>
