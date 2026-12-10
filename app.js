@@ -2454,7 +2454,8 @@
     const defaultClauses = `• Implementación (Setup): Bonificada al 100% (S/ 0) en modalidad autogestionada con Onboarding Guiado.
 • Modalidad de Pago: Suscripción recurrente prepagada dentro de los primeros 5 días calendario de cada ciclo (transferencia bancaria, Yape/Plin empresarial o tarjeta).
 • Revisión Anual de Tarifas: Los precios pactados se mantienen fijos durante el periodo anual contratado. Al cumplirse cada aniversario, Kinetio Studio evaluará criterios operativos de la empresa cliente (usuarios activos, volumen de datos y actualización tecnológica) para validar la renovación o ajuste tarifario, notificando con 30 días de anticipación.
-• Propiedad de Datos y SLA: La base de datos pertenece al 100% al cliente con exportación libre y disponibilidad cloud garantizada del 99.9%.`;
+• Infraestructura Cloud y Limitación de Responsabilidad: Kinetio Core opera como Software como Servicio (SaaS) alojado sobre infraestructura cloud distribuida de clase mundial (proveedores Tier-1). Kinetio Studio gestiona el monitoreo continuo de la plataforma; sin embargo, no asume responsabilidad legal ni financiera por interrupciones, latencias o caídas originadas por fallas globales en dichos proveedores de nube, redes de telecomunicaciones, servicios de terceros o eventos de fuerza mayor.
+• Propiedad de Datos: La base de datos pertenece al 100% al cliente, quien podrá exportar su información en formato estándar (CSV/Excel) en cualquier momento.`;
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
