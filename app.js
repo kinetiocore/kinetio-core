@@ -22,8 +22,9 @@
     tasks: [],
     draggedCompanyId: null,
     calDate: new Date(),
-    calView: 'mes', // 'mes' | 'lista'
-    calUserFilter: 'all'
+    calView: 'mes',
+    calUserFilter: 'all',
+    lastMagicResult: null
   };
 
   const PLAN_PRICES = { basico: 79, pro: 149, enterprise: 299 };
@@ -74,6 +75,20 @@
     { key: 'modulo_pms', name: 'PMS Hotelero & Reservas', desc: 'Gestión de habitaciones, reservas y huéspedes.' },
     { key: 'modulo_rrhh', name: 'Equipo & Comisiones', desc: 'Metas por vendedor, asistencia y cálculo de comisiones.' }
   ];
+
+  // ================= HELPER PARA LLAMAR A LOS AGENTES IA =================
+  async function callArmAgent(agent, payload) {
+    const resp = await fetch('/api/arm-agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agent, payload })
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      throw new Error(data.error || 'No se pudo conectar con el Agente ARM');
+    }
+    return data.result;
+  }
 
   // ================= INICIALIZACIÓN =================
   document.addEventListener('DOMContentLoaded', async () => {
@@ -190,7 +205,7 @@
     } else {
       pill.textContent = 'Modo Operativo';
       pill.className = 'mode-pill operativo';
-      badge.textContent = 'ARM · CRM · ERP';
+      badge.textContent = 'CRM / ARM / ERP';
     }
 
     renderNavigation();
@@ -203,7 +218,7 @@
     );
   };
 
-  // ================= NAVEGACIÓN UNIFICADA (CALENDARIO Y TAREAS SEPARADOS) =================
+  // ================= NAVEGACIÓN UNIFICADA =================
   function renderNavigation() {
     const nav = document.getElementById('sidebarNav');
     let items = [];
@@ -219,11 +234,11 @@
       items = [
         { section: 'MI EMPRESA (CRM / ARM)' },
         { id: 'dashboard', icon: '📈', label: 'Resumen Ejecutivo' },
+        { id: 'agentes_ia', icon: '✨', label: 'Agentes ARM (IA)' },
         { id: 'clientes', icon: '👥', label: 'Clientes & Prospectos' },
         { id: 'pipeline', icon: '🎯', label: 'Pipeline Kanban' },
         { id: 'calendario', icon: '📅', label: 'Calendario Equipo' },
         { id: 'tareas', icon: '✅', label: 'Tareas & Seguimientos' },
-        { id: 'agentes_ia', icon: '✨', label: 'Agentes ARM (IA)' },
         { section: 'ADMINISTRACIÓN' },
         { id: 'usuarios', icon: '🛡️', label: 'Equipo & Roles' },
         { id: 'configuracion', icon: '⚙️', label: 'Rubro & Módulos ERP' }
@@ -306,7 +321,7 @@
         <div class="kpi-card">
           <div class="kpi-label">ESTADO INFRAESTRUCTURA</div>
           <div class="kpi-value" style="color:var(--success);">100% Cloud</div>
-          <div class="kpi-foot">Supabase + Vercel · Costo operativo S/ 0</div>
+          <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
 
@@ -523,12 +538,12 @@
   };
 
   // =========================================================================
-  // MODO 2: CRM OPERATIVO — RESUMEN EJECUTIVO
+  // MODO 2: CRM OPERATIVO — RESUMEN EJECUTIVO + PRIORIZADOR IA
   // =========================================================================
   async function renderOperativoDashboard() {
     setTopbar(
       'Resumen Ejecutivo — ' + (state.tenant?.nombre_empresa || 'Mi Empresa'),
-      'Pulso comercial en tiempo real, cartera activa y compromisos del día'
+      'Pulso comercial en tiempo real, cartera activa y prioridades del día'
     );
 
     const tenantId = state.profile?.id_tenant;
@@ -571,6 +586,22 @@
         </div>
       </div>
 
+      <!-- TARJETA RÁPIDA DE AGENTES ARM EN VIVO -->
+      <div class="ai-hero-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <span class="ai-badge-live">✨ CEREBRO ARM ACTIVO</span>
+            <h2 style="font-size:17px; margin-top:8px;">¿Por dónde empezamos hoy para cerrar más ventas?</h2>
+            <p style="font-size:13px; color:var(--text-secondary);">Usa la Captura Mágica para registrar un chat de WhatsApp en 5 segundos o pide tus 3 prioridades del día.</p>
+          </div>
+          <div class="toolbar">
+            <button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">⚡ Captura Mágica (Pegar Chat)</button>
+            <button id="btnDashPrioritize" class="btn-primary btn-sm" onclick="runDailyPrioritizer('dashPrioritizerOut', 'btnDashPrioritize')">🎯 Ver Mis 3 Prioridades Hoy</button>
+          </div>
+        </div>
+        <div id="dashPrioritizerOut" class="ai-output-box hidden"></div>
+      </div>
+
       <div class="panel-card">
         <div class="panel-header">
           <h2>Últimos Prospectos y Clientes</h2>
@@ -593,7 +624,7 @@
             </thead>
             <tbody>
               ${state.companies.length === 0
-                ? `<tr><td colspan="6" style="text-align:center; padding:28px;">Aún no tienes clientes registrados en este espacio. Haz clic en <strong>+ Nuevo Cliente / Prospecto</strong> para empezar.</td></tr>`
+                ? `<tr><td colspan="6" style="text-align:center; padding:28px;">Aún no tienes clientes registrados. Usa <strong>Captura Mágica IA</strong> o haz clic en <strong>+ Nuevo Cliente / Prospecto</strong>.</td></tr>`
                 : state.companies.slice(0, 8).map(c => `
                   <tr>
                     <td>
@@ -618,10 +649,311 @@
   }
 
   // =========================================================================
-  // DIRECTORIO Y FICHA 360°
+  // HITO 3: CENTRO DE AGENTES ARM CON IA GRATUITA EN VIVO
+  // =========================================================================
+  async function renderOperativoAgentesIA() {
+    setTopbar('Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de 4 agentes IA trabajando 24/7 sin fricción operativa');
+
+    const tenantId = state.profile?.id_tenant;
+    if (!state.companies.length) {
+      const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId);
+      state.companies = companies || [];
+    }
+    if (!state.tasks.length) {
+      const { data: tasks } = await supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).eq('estado_tarea', 'pendiente');
+      state.tasks = tasks || [];
+    }
+
+    const container = document.getElementById('viewContainer');
+    container.innerHTML = `
+      <!-- AGENTE 1: CAPTURA MÁGICA CERO-FRICCIÓN -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🤖 Agente 1: Capturador Cero-Fricción ("Pegar y Crear")</h2>
+            <p style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Pega aquí una conversación de WhatsApp, correo o nota rápida. El agente extraerá todos los datos y creará la ficha lista.</p>
+          </div>
+          <span class="ai-badge-live">En Vivo · Gemini Flash</span>
+        </div>
+        <div class="panel-body">
+          <div class="field-group">
+            <textarea id="magicCaptureInput" rows="4" placeholder="Ejemplo: Hola, soy Carlos Mendoza gerente de Logística del Sur SAC (RUC 20601234567). Nos interesa el plan Pro para 8 vendedores. Mi correo es cmendoza@logisticasur.pe y mi cel 999888777. Queremos ver una demo este viernes."></textarea>
+          </div>
+          <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:10px;">
+            <button id="btnRunMagicCapture" class="btn-primary" onclick="runMagicCaptureAgent()">✨ Extraer Datos con IA</button>
+          </div>
+          <div id="magicCapturePreview" class="hidden" style="margin-top:18px; padding-top:18px; border-top:1px solid var(--border-color);"></div>
+        </div>
+      </div>
+
+      <!-- AGENTE 2 Y AGENTE 4 EN PARALELO -->
+      <div class="form-row-2" style="align-items:start;">
+        <!-- AGENTE 2: PRIORIZADOR DIARIO -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2>🎯 Agente 2: Priorizador Diario</h2>
+            <button id="btnAgent2" class="btn-primary btn-sm" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Analizar Cartera Hoy</button>
+          </div>
+          <div class="panel-body">
+            <p style="font-size:13px; color:var(--text-secondary);">Evalúa tus oportunidades activas y tareas pendientes para indicarte las 3 acciones que más dinero te van a cerrar hoy.</p>
+            <div id="agent2Output" class="ai-output-box hidden"></div>
+          </div>
+        </div>
+
+        <!-- AGENTE 4: GUARDIÁN POSTVENTA & UPGRADE -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2>🛡️ Agente 4: Guardián Postventa & Upgrade</h2>
+            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Retención y Upsell</button>
+          </div>
+          <div class="panel-body">
+            <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono (Churn) y cuentas listas para subir de plan o adquirir módulos ERP.</p>
+            <div id="agent4Output" class="ai-output-box hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AGENTE 3: REFERENCIA RÁPIDA -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2>💬 Agente 3: Copiloto de Cierre WhatsApp & Email</h2>
+          <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">Ir a Clientes (Ficha 360°)</button>
+        </div>
+        <div class="panel-body">
+          <p style="font-size:13px; color:var(--text-secondary);">
+            El <strong>Agente 3</strong> vive directamente dentro de la <strong>Ficha 360° de cada cliente</strong>: lee sus últimas notas, reuniones y etapa comercial para redactar con 1 clic el mensaje exacto de seguimiento listo para abrir en WhatsApp o enviar por correo.
+          </p>
+        </div>
+      </div>
+    `;
+  }
+
+  window.runMagicCaptureAgent = async function () {
+    const rawText = (document.getElementById('magicCaptureInput')?.value || '').trim();
+    if (!rawText) {
+      showToast('Pega primero un mensaje de WhatsApp o correo para analizar', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('btnRunMagicCapture');
+    const preview = document.getElementById('magicCapturePreview');
+    btn.disabled = true;
+    btn.textContent = 'Analizando texto con IA...';
+
+    try {
+      const res = await callArmAgent('captura_magica', { rawText });
+      state.lastMagicResult = res;
+
+      preview.classList.remove('hidden');
+      preview.innerHTML = `
+        <h3 style="font-size:15px; margin-bottom:12px; color:var(--brand-primary);">✅ Datos Detectados por el Agente 1 (Verifica y guarda en 1 clic):</h3>
+        <div class="form-grid">
+          <div class="form-row-2">
+            <div class="field-group">
+              <label>Razón Social / Empresa *</label>
+              <input type="text" id="mgRazon" value="${escapeHtml(res.razon_social || '')}" required />
+            </div>
+            <div class="field-group">
+              <label>Nombre Comercial</label>
+              <input type="text" id="mgFantasia" value="${escapeHtml(res.nombre_fantasia || '')}" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field-group">
+              <label>RUC / DNI</label>
+              <input type="text" id="mgRuc" value="${escapeHtml(res.ruc_dni || '')}" />
+            </div>
+            <div class="field-group">
+              <label>Valor Estimado (S/)</label>
+              <input type="number" step="0.01" id="mgValor" value="${Number(res.valor_estimado) || 149}" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field-group">
+              <label>Contacto Detectado</label>
+              <input type="text" id="mgCtNombre" value="${escapeHtml(res.contacto_nombre || '')}" />
+            </div>
+            <div class="field-group">
+              <label>Teléfono / WhatsApp</label>
+              <input type="text" id="mgCtTel" value="${escapeHtml(res.contacto_telefono || '')}" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label>Resumen de Necesidad (Se guardará en el Timeline)</label>
+            <textarea id="mgResumen" rows="2">${escapeHtml(res.resumen_necesidad || '')}</textarea>
+          </div>
+          <div class="field-group">
+            <label>Próxima Tarea Sugerida por la IA</label>
+            <input type="text" id="mgTarea" value="${escapeHtml(res.proxima_tarea || '')}" />
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+            <button type="button" class="btn-primary" onclick="commitMagicCaptureToSupabase()">💾 Crear Empresa + Contacto + Tarea Ahora</button>
+          </div>
+        </div>
+      `;
+      showToast('Datos extraídos correctamente por el Agente 1', 'success');
+    } catch (err) {
+      showToast('Error Agente 1: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Extraer Datos con IA';
+    }
+  };
+
+  window.commitMagicCaptureToSupabase = async function () {
+    const razon = (document.getElementById('mgRazon')?.value || '').trim();
+    if (!razon) {
+      showToast('Ingresa al menos la Razón Social o nombre del cliente', 'error');
+      return;
+    }
+
+    try {
+      const { data: comp, error: compErr } = await supabase
+        .from('companies')
+        .insert([{
+          id_tenant: state.profile.id_tenant,
+          razon_social: razon,
+          nombre_fantasia: (document.getElementById('mgFantasia')?.value || '').trim(),
+          ruc_dni: (document.getElementById('mgRuc')?.value || '').trim() || null,
+          etapa_pipeline: 'prospecto',
+          estado: 'prospecto',
+          valor_estimado: parseFloat(document.getElementById('mgValor')?.value) || 0,
+          origen: 'WhatsApp (IA)',
+          id_usuario_creador: state.user.id
+        }])
+        .select()
+        .single();
+
+      if (compErr) throw compErr;
+
+      const ctNombre = (document.getElementById('mgCtNombre')?.value || '').trim();
+      const ctTel = (document.getElementById('mgCtTel')?.value || '').trim();
+      let contactId = null;
+
+      if (ctNombre || ctTel) {
+        const { data: ct } = await supabase
+          .from('contacts')
+          .insert([{
+            id_empresa: comp.id,
+            id_tenant: state.profile.id_tenant,
+            nombre_completo: ctNombre || razon,
+            cargo: state.lastMagicResult?.contacto_cargo || '',
+            telefono: ctTel,
+            email: state.lastMagicResult?.contacto_email || '',
+            es_contacto_principal: true
+          }])
+          .select()
+          .single();
+        if (ct) contactId = ct.id;
+      }
+
+      const resumen = (document.getElementById('mgResumen')?.value || '').trim();
+      if (resumen) {
+        await supabase.from('notes').insert([{
+          id_tenant: state.profile.id_tenant,
+          id_empresa: comp.id,
+          id_contacto: contactId,
+          contenido: '[Captura Mágica IA] ' + resumen,
+          tipo: 'nota',
+          es_tarea: false,
+          id_usuario_autor: state.user.id
+        }]);
+      }
+
+      const tarea = (document.getElementById('mgTarea')?.value || '').trim();
+      if (tarea) {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        tomorrow.setHours(10, 0, 0, 0);
+        await supabase.from('notes').insert([{
+          id_tenant: state.profile.id_tenant,
+          id_empresa: comp.id,
+          id_contacto: contactId,
+          contenido: tarea,
+          tipo: 'tarea',
+          es_tarea: true,
+          fecha_vencimiento: tomorrow.toISOString(),
+          estado_tarea: 'pendiente',
+          id_usuario_autor: state.user.id
+        }]);
+      }
+
+      showToast('¡Ficha 360°, contacto y tarea creados automáticamente!', 'success');
+      await navigateTo('ficha', comp.id);
+    } catch (err) {
+      showToast('Error al guardar en base de datos: ' + err.message, 'error');
+    }
+  };
+
+  window.runDailyPrioritizer = async function (outputBoxId, btnId) {
+    const btn = document.getElementById(btnId);
+    const out = document.getElementById(outputBoxId);
+    if (!btn || !out) return;
+
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = 'Analizando prioridades...';
+
+    try {
+      const compactCompanies = state.companies.map(c => ({
+        empresa: c.nombre_fantasia || c.razon_social,
+        etapa: c.etapa_pipeline,
+        valor: c.valor_estimado,
+        estado: c.estado,
+        ultima_actualizacion: c.fecha_actualizacion
+      }));
+      const compactTasks = state.tasks.slice(0, 10).map(t => ({
+        tarea: t.contenido,
+        vence: t.fecha_vencimiento
+      }));
+
+      const text = await callArmAgent('priorizador_diario', {
+        companies: compactCompanies,
+        tasks: compactTasks
+      });
+
+      out.textContent = text;
+      out.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error Agente 2: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  };
+
+  window.runGuardianAgent = async function () {
+    const btn = document.getElementById('btnAgent4');
+    const out = document.getElementById('agent4Output');
+    btn.disabled = true;
+    btn.textContent = 'Auditando cuentas...';
+
+    try {
+      const compactCompanies = state.companies.map(c => ({
+        empresa: c.nombre_fantasia || c.razon_social,
+        etapa: c.etapa_pipeline,
+        valor: c.valor_estimado,
+        estado: c.estado,
+        creado: c.fecha_creacion,
+        actualizado: c.fecha_actualizacion
+      }));
+
+      const text = await callArmAgent('guardian_postventa', { companies: compactCompanies });
+      out.textContent = text;
+      out.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error Agente 4: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Auditar Retención y Upsell';
+    }
+  };
+
+  // =========================================================================
+  // DIRECTORIO Y FICHA 360° (CON AGENTE 3: COPILOTO DE CIERRE INTEGRADO)
   // =========================================================================
   async function renderOperativoClientes() {
-    setTopbar('Directorio de Clientes y Prospectos', 'Haz clic en cualquier cliente para abrir su Ficha 360°, contactos y timeline');
+    setTopbar('Directorio de Clientes y Prospectos', 'Haz clic en cualquier cliente para abrir su Ficha 360°, contactos y Copiloto IA');
     const tenantId = state.profile?.id_tenant;
     const { data: companies } = await supabase
       .from('companies')
@@ -637,7 +969,10 @@
           <div class="toolbar" style="flex:1;">
             <input type="text" id="clientSearchInput" placeholder="Buscar por nombre, razón social o RUC/DNI..." style="max-width:340px;" oninput="filterClientsTable()" />
           </div>
-          <button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente / Prospecto</button>
+          <div class="toolbar">
+            <button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">✨ Captura Mágica IA</button>
+            <button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente / Prospecto</button>
+          </div>
         </div>
         <div id="clientsTableWrapper" class="table-responsive"></div>
       </div>
@@ -649,7 +984,7 @@
     const wrap = document.getElementById('clientsTableWrapper');
     if (!wrap) return;
     if (!list.length) {
-      wrap.innerHTML = `<div class="empty-box"><h4>Sin registros todavía</h4><p>Agrega tu primer prospecto o cliente para comenzar a operar.</p></div>`;
+      wrap.innerHTML = `<div class="empty-box"><h4>Sin registros todavía</h4><p>Agrega tu primer prospecto o pega un chat en Captura Mágica IA.</p></div>`;
       return;
     }
     wrap.innerHTML = `
@@ -809,6 +1144,9 @@
     const noteList = notes || [];
     const primaryContact = contactList[0] || null;
 
+    // Guardar contexto temporal para el Copiloto IA
+    state.currentFichaContext = { company, contact: primaryContact, notes: noteList };
+
     setTopbar(
       company.nombre_fantasia || company.razon_social,
       `Ficha 360° · RUC/DNI: ${company.ruc_dni || 'Sin documento'} · Etapa: ${company.etapa_pipeline}`
@@ -819,11 +1157,15 @@
       <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">← Volver al Directorio</button>
         <div class="toolbar">
+          <button id="btnCopilotoFicha" class="btn-primary btn-sm" onclick="runFichaCopiloto()">✨ Redactar Seguimiento IA</button>
           <button class="btn-secondary btn-sm" onclick="openNewEventModal('${escapeHtml(company.nombre_fantasia || company.razon_social)}')">📅 Agendar Reunión</button>
-          <button class="btn-secondary btn-sm" onclick="openEditCompanyModal('${company.id}')">✏️ Editar Empresa</button>
+          <button class="btn-secondary btn-sm" onclick="openEditCompanyModal('${company.id}')">✏️ Editar</button>
           <button class="btn-danger btn-sm" onclick="deleteCompany('${company.id}')">Eliminar</button>
         </div>
       </div>
+
+      <!-- CAJA DE RESULTADO DEL AGENTE 3 (COPILOTO DE CIERRE) -->
+      <div id="fichaCopilotoBox" class="ai-hero-card hidden"></div>
 
       <div class="ficha-grid">
         <div>
@@ -990,6 +1332,75 @@
       }
     });
   }
+
+  window.runFichaCopiloto = async function () {
+    const ctx = state.currentFichaContext;
+    if (!ctx) return;
+
+    const btn = document.getElementById('btnCopilotoFicha');
+    const box = document.getElementById('fichaCopilotoBox');
+    btn.disabled = true;
+    btn.textContent = 'Redactando propuestas...';
+
+    try {
+      const res = await callArmAgent('copiloto_cierre', {
+        company: {
+          nombre: ctx.company.nombre_fantasia || ctx.company.razon_social,
+          etapa: ctx.company.etapa_pipeline,
+          valor: ctx.company.valor_estimado
+        },
+        contact: ctx.contact ? {
+          nombre: ctx.contact.nombre_completo,
+          cargo: ctx.contact.cargo
+        } : null,
+        notes: ctx.notes.slice(0, 5).map(n => n.contenido)
+      });
+
+      const waMsg = res.whatsapp_mensaje || '';
+      const cleanPhone = (ctx.contact?.telefono || '').replace(/[^0-9]/g, '');
+      const waPhone = cleanPhone.startsWith('51') ? cleanPhone : (cleanPhone.length === 9 ? '51' + cleanPhone : cleanPhone);
+      const waLink = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}` : '';
+
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <span class="ai-badge-live">💬 Agente 3: Copiloto de Cierre</span>
+          <button class="btn-secondary btn-sm" onclick="document.getElementById('fichaCopilotoBox').classList.add('hidden')">Cerrar</button>
+        </div>
+        <div class="form-row-2">
+          <div>
+            <strong style="font-size:13px;">Opción 1: Mensaje Listo para WhatsApp</strong>
+            <div class="ai-output-box" style="margin-top:6px;">${escapeHtml(waMsg)}</div>
+            <div style="margin-top:8px; display:flex; gap:8px;">
+              <button class="btn-secondary btn-sm" onclick="copyTextToClipboard(${JSON.stringify(waMsg)})">📋 Copiar Texto</button>
+              ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="btn-success-soft btn-sm" style="text-decoration:none;">🚀 Abrir en WhatsApp</a>` : ''}
+            </div>
+          </div>
+          <div>
+            <strong style="font-size:13px;">Opción 2: Correo Formal (Asunto: ${escapeHtml(res.email_asunto || '')})</strong>
+            <div class="ai-output-box" style="margin-top:6px;">${escapeHtml(res.email_cuerpo || '')}</div>
+            <div style="margin-top:8px;">
+              <button class="btn-secondary btn-sm" onclick="copyTextToClipboard(${JSON.stringify((res.email_asunto ? 'Asunto: ' + res.email_asunto + '\n\n' : '') + (res.email_cuerpo || ''))})">📋 Copiar Correo</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      showToast('Error Agente 3: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Redactar Seguimiento IA';
+    }
+  };
+
+  window.copyTextToClipboard = async function (txt) {
+    try {
+      await navigator.clipboard.writeText(txt);
+      showToast('Texto copiado al portapapeles', 'success');
+    } catch {
+      showToast('No se pudo copiar automáticamente', 'error');
+    }
+  };
 
   window.updateCompanyStageInline = async function (companyId, newStage) {
     try {
@@ -1179,7 +1590,10 @@
     container.innerHTML = `
       <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <span style="font-size:13px; color:var(--text-secondary);">💡 Tip: Arrastra una tarjeta hacia la derecha conforme avanza la negociación.</span>
-        <button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nueva Oportunidad</button>
+        <div class="toolbar">
+          <button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">✨ Captura Mágica IA</button>
+          <button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nueva Oportunidad</button>
+        </div>
       </div>
       <div class="kanban-wrapper">
         ${activeStages.map(st => {
@@ -1307,7 +1721,6 @@
     state.events = events || [];
     state.users = users || [];
 
-    // Auto-completar eventos vencidos si tienen auto_completar = true
     const now = new Date();
     const expiredIds = state.events
       .filter(ev => ev.estado === 'programado' && ev.auto_completar && ev.fecha_fin && new Date(ev.fecha_fin) < now)
@@ -1362,8 +1775,8 @@
 
   function renderCalendarMonthGrid(year, month, eventsList) {
     const firstDay = new Date(year, month, 1);
-    let startWeekday = firstDay.getDay(); // 0=Dom .. 6=Sab
-    startWeekday = startWeekday === 0 ? 6 : startWeekday - 1; // Convertir a 0=Lun .. 6=Dom
+    let startWeekday = firstDay.getDay();
+    startWeekday = startWeekday === 0 ? 6 : startWeekday - 1;
 
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const prevMonthDays = new Date(year, month, 0).getDate();
@@ -1372,13 +1785,11 @@
     const dayHeaders = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     let cellsHtml = '';
 
-    // Días mes anterior
     for (let i = startWeekday - 1; i >= 0; i--) {
       const d = prevMonthDays - i;
       cellsHtml += `<div class="cal-cell other-month"><div class="cal-cell-top"><span class="cal-day-num">${d}</span></div></div>`;
     }
 
-    // Días del mes actual
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const isToday = dateStr === todayStr;
@@ -1404,7 +1815,6 @@
       `;
     }
 
-    // Completar grilla a múltiplo de 7
     const totalCells = startWeekday + daysInMonth;
     const remainder = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7);
     for (let i = 1; i <= remainder; i++) {
@@ -1840,57 +2250,6 @@
               }
             </tbody>
           </table>
-        </div>
-      </div>
-    `;
-  }
-
-  // =========================================================================
-  // VISTA PREPARADA HITO 3: AGENTES ARM CON IA GRATUITA
-  // =========================================================================
-  async function renderOperativoAgentesIA() {
-    setTopbar('Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de agentes IA trabajando 24/7 sin llenar formularios manuales');
-    const container = document.getElementById('viewContainer');
-    container.innerHTML = `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2>Arquitectura Multi-Agente Kinetio ARM (Próximo Hito 3)</h2>
-          <span class="badge badge-purple">Motor Gemini API · Costo S/ 0</span>
-        </div>
-        <div class="panel-body">
-          <p style="font-size:14px; color:var(--text-secondary); margin-bottom:20px;">
-            En el <strong>Hito 3</strong> activaremos estos 4 Agentes Autónomos directamente conectados a tu base de datos en la nube (sin depender de tu laptop encendida):
-          </p>
-          <div class="modules-grid">
-            <div class="module-card enabled">
-              <div>
-                <div class="module-title">🤖 Agente 1: Capturador Cero-Fricción</div>
-                <div class="module-desc">Pegas un chat de WhatsApp o correo y el agente extrae empresa, contacto, RUC/DNI, monto y crea el lead solo.</div>
-              </div>
-              <span class="badge badge-info">Listo para conectar en Hito 3</span>
-            </div>
-            <div class="module-card enabled">
-              <div>
-                <div class="module-title">🎯 Agente 2: Calificador & Priorizador</div>
-                <div class="module-desc">Analiza tu embudo cada mañana y te dice exactamente las 3 acciones que más dinero te van a cerrar hoy.</div>
-              </div>
-              <span class="badge badge-info">Listo para conectar en Hito 3</span>
-            </div>
-            <div class="module-card enabled">
-              <div>
-                <div class="module-title">💬 Agente 3: Copiloto de Cierre WhatsApp</div>
-                <div class="module-desc">Lee el historial 360° del cliente y redacta el mensaje exacto de seguimiento listo para enviar por WhatsApp o Email.</div>
-              </div>
-              <span class="badge badge-info">Listo para conectar en Hito 3</span>
-            </div>
-            <div class="module-card enabled">
-              <div>
-                <div class="module-title">🛡️ Agente 4: Guardián Postventa & Upgrade</div>
-                <div class="module-desc">Detecta clientes fríos antes de que se vayan (Churn) e identifica cuentas listas para subir de plan (Upsell).</div>
-              </div>
-              <span class="badge badge-info">Listo para conectar en Hito 3</span>
-            </div>
-          </div>
         </div>
       </div>
     `;
