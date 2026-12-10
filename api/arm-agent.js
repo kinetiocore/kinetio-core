@@ -18,13 +18,13 @@ module.exports = async function handler(req, res) {
     }
 
     let systemInstruction = '';
-    let userPrompt = '';
+    let userParts = [];
     let expectJson = false;
 
     if (agent === 'captura_magica') {
       expectJson = true;
-      systemInstruction = `Eres el Agente 1 (Capturador Cero-Fricción) de Kinetio Core ARM.
-Analiza el texto crudo pegado por el usuario (un chat de WhatsApp, correo electrónico o nota de voz transcrita) y extrae los datos comerciales estructurados.
+      systemInstruction = `Eres el Agente 1 (Capturador Cero-Fricción Multimodal) de Kinetio Core ARM.
+Analiza el texto y/o la imagen proporcionada (captura de pantalla de WhatsApp, tarjeta de presentación, ficha RUC, correo, comprobante o nota escrita) y extrae los datos comerciales estructurados.
 Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
 {
   "razon_social": "Nombre de empresa o persona",
@@ -32,15 +32,30 @@ Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
   "ruc_dni": "Solo números si aparece RUC (11) o DNI (8), sino vacío",
   "valor_estimado": 149,
   "etapa_pipeline": "prospecto",
-  "origen": "WhatsApp",
-  "contacto_nombre": "Nombre de la persona que escribe",
+  "origen": "WhatsApp / Imagen",
+  "contacto_nombre": "Nombre de la persona que escribe o figura en la tarjeta",
   "contacto_cargo": "Cargo si se menciona o vacío",
   "contacto_telefono": "Teléfono limpio si aparece o vacío",
   "contacto_email": "Correo si aparece o vacío",
-  "resumen_necesidad": "Resumen claro en 2 líneas de lo que busca el cliente",
+  "resumen_necesidad": "Resumen claro en 2 líneas de lo que busca el cliente o los datos extraídos de la imagen",
   "proxima_tarea": "Acción concreta recomendada para hoy o mañana"
 }`;
-      userPrompt = `Texto recibido:\n${payload.rawText || ''}`;
+
+      if (payload.rawText) {
+        userParts.push({ text: `Texto adicional:\n${payload.rawText}` });
+      } else {
+        userParts.push({ text: 'Extrae todos los datos comerciales de esta imagen para crear la ficha en el CRM.' });
+      }
+
+      if (payload.imageBase64 && payload.imageMimeType) {
+        const cleanBase64 = payload.imageBase64.replace(/^data:[^;]+;base64,/, '');
+        userParts.push({
+          inlineData: {
+            mimeType: payload.imageMimeType,
+            data: cleanBase64
+          }
+        });
+      }
     } else if (agent === 'priorizador_diario') {
       systemInstruction = `Eres el Agente 2 (Calificador y Priorizador Comercial) de Kinetio Core ARM.
 Revisa la cartera actual de oportunidades y tareas pendientes de la empresa y entrega un reporte ejecutivo accionable en español con:
@@ -48,6 +63,7 @@ Revisa la cartera actual de oportunidades y tareas pendientes de la empresa y en
 2. Una alerta rápida de cuello de botella en el embudo.
 Sé directo, conciso y orientado a cerrar ventas hoy mismo.`;
       userPrompt = `Cartera actual:\n${JSON.stringify(payload.companies || [])}\n\nTareas pendientes:\n${JSON.stringify(payload.tasks || [])}`;
+      userParts.push({ text: userPrompt });
     } else if (agent === 'copiloto_cierre') {
       expectJson = true;
       systemInstruction = `Eres el Agente 3 (Copiloto de Cierre Multi-Canal) de Kinetio Core ARM.
@@ -60,7 +76,7 @@ Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
   "email_asunto": "Asunto persuasivo",
   "email_cuerpo": "Cuerpo del correo"
 }`;
-      userPrompt = `Empresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}`;
+      userParts.push({ text: `Empresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}` });
     } else if (agent === 'guardian_postventa') {
       systemInstruction = `Eres el Agente 4 (Guardián Postventa, Retención y Upgrade) de Kinetio Core ARM.
 Analiza las empresas registradas (tanto clientes activos como prospectos estancados) y clasifica:
@@ -68,7 +84,7 @@ Analiza las empresas registradas (tanto clientes activos como prospectos estanca
 2. Oportunidad de Upgrade / Upsell: Clientes activos o de alto valor listos para ofrecerles un plan superior o módulo ERP adicional.
 3. Guion corto recomendado para abordar cada caso.
 Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
-      userPrompt = `Base de cuentas:\n${JSON.stringify(payload.companies || [])}`;
+      userParts.push({ text: `Base de cuentas:\n${JSON.stringify(payload.companies || [])}` });
     } else {
       return res.status(400).json({ error: 'Agente no reconocido' });
     }
@@ -82,7 +98,7 @@ Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
       contents: [
         {
           role: 'user',
-          parts: [{ text: userPrompt }]
+          parts: userParts
         }
       ],
       generationConfig: {
