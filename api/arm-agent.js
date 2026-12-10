@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método no permitido' });
   }
@@ -11,7 +11,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { agent, payload } = req.body || {};
+    const bodyData = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const { agent, payload } = bodyData;
     if (!agent || !payload) {
       return res.status(400).json({ error: 'Faltan parámetros agent o payload' });
     }
@@ -72,7 +73,7 @@ Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
       return res.status(400).json({ error: 'Agente no reconocido' });
     }
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const body = {
       systemInstruction: {
@@ -118,4 +119,4 @@ Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Error interno en el servidor ARM' });
   }
-}
+};
