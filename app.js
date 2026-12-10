@@ -19,7 +19,11 @@
     tenants: [],
     users: [],
     events: [],
-    draggedCompanyId: null
+    tasks: [],
+    draggedCompanyId: null,
+    calDate: new Date(),
+    calView: 'mes', // 'mes' | 'lista'
+    calUserFilter: 'all'
   };
 
   const PLAN_PRICES = { basico: 79, pro: 149, enterprise: 299 };
@@ -42,28 +46,23 @@
   const RUBRO_TEMPLATES = {
     generico: {
       nombre: 'Estándar Multi-Rubro',
-      desc: 'Embudo clásico versátil para cualquier negocio, servicio o consultora.',
-      etapas: ['prospecto', 'contactado', 'reunion_agendada', 'cotizacion_enviada', 'negociacion', 'ganado', 'perdido']
+      desc: 'Embudo clásico versátil para cualquier negocio, servicio o consultora.'
     },
     servicios_b2b: {
       nombre: 'Servicios B2B / Agencias',
-      desc: 'Ideal para agencias digitales, consultoras, software y servicios corporativos.',
-      etapas: ['prospecto', 'contactado', 'reunion_agendada', 'cotizacion_enviada', 'negociacion', 'ganado', 'perdido']
+      desc: 'Ideal para agencias digitales, consultoras, software y servicios corporativos.'
     },
     comercio_retail: {
       nombre: 'Comercio / Retail / Mayorista',
-      desc: 'Enfocado en pedidos rápidos, cotizaciones por volumen y recompra.',
-      etapas: ['prospecto', 'contactado', 'cotizacion_enviada', 'negociacion', 'ganado', 'perdido']
+      desc: 'Enfocado en pedidos rápidos, cotizaciones por volumen y recompra.'
     },
     telecom_isp: {
       nombre: 'Telecomunicaciones / ISP',
-      desc: 'Factibilidad técnica, instalación, soporte SLA y renovación de contratos.',
-      etapas: ['prospecto', 'contactado', 'reunion_agendada', 'cotizacion_enviada', 'ganado', 'perdido']
+      desc: 'Factibilidad técnica, instalación, soporte SLA y renovación de contratos.'
     },
     gastronomia_qrpido: {
       nombre: 'Gastronomía / Aliados QRPido',
-      desc: 'Catering, eventos corporativos, reservas y fidelización de clientes.',
-      etapas: ['prospecto', 'contactado', 'cotizacion_enviada', 'ganado', 'perdido']
+      desc: 'Catering, eventos corporativos, reservas y fidelización de clientes.'
     }
   };
 
@@ -165,13 +164,13 @@
       document.getElementById('activeTenantName').textContent = tenant.nombre_empresa || 'Mi Empresa';
     }
 
-    const { data: mods } = await supabase
-      .from('tenant_modules')
-      .select('*')
-      .eq('id_tenant', state.profile.id_tenant)
-      .maybeSingle();
+    const [{ data: mods }, { data: users }] = await Promise.all([
+      supabase.from('tenant_modules').select('*').eq('id_tenant', state.profile.id_tenant).maybeSingle(),
+      supabase.from('profiles').select('*').eq('id_tenant', state.profile.id_tenant)
+    ]);
 
     state.modules = mods || {};
+    state.users = users || [];
   }
 
   // ================= CONMUTADOR MODO DUAL =================
@@ -204,7 +203,7 @@
     );
   };
 
-  // ================= NAVEGACIÓN UNIFICADA =================
+  // ================= NAVEGACIÓN UNIFICADA (CALENDARIO Y TAREAS SEPARADOS) =================
   function renderNavigation() {
     const nav = document.getElementById('sidebarNav');
     let items = [];
@@ -222,7 +221,8 @@
         { id: 'dashboard', icon: '📈', label: 'Resumen Ejecutivo' },
         { id: 'clientes', icon: '👥', label: 'Clientes & Prospectos' },
         { id: 'pipeline', icon: '🎯', label: 'Pipeline Kanban' },
-        { id: 'calendario', icon: '📅', label: 'Agenda & Tareas' },
+        { id: 'calendario', icon: '📅', label: 'Calendario Equipo' },
+        { id: 'tareas', icon: '✅', label: 'Tareas & Seguimientos' },
         { id: 'agentes_ia', icon: '✨', label: 'Agentes ARM (IA)' },
         { section: 'ADMINISTRACIÓN' },
         { id: 'usuarios', icon: '🛡️', label: 'Equipo & Roles' },
@@ -261,6 +261,7 @@
       else if (route === 'ficha') await renderOperativoFicha360(state.selectedCompanyId);
       else if (route === 'pipeline') await renderOperativoPipeline();
       else if (route === 'calendario') await renderOperativoCalendario();
+      else if (route === 'tareas') await renderOperativoTareas();
       else if (route === 'agentes_ia') await renderOperativoAgentesIA();
       else if (route === 'usuarios') await renderOperativoUsuarios();
       else if (route === 'configuracion') await renderOperativoConfig();
@@ -522,26 +523,28 @@
   };
 
   // =========================================================================
-  // MODO 2: CRM OPERATIVO (HITO 2 COMPLETO: KANBAN + FICHA 360 + AGENDA)
+  // MODO 2: CRM OPERATIVO — RESUMEN EJECUTIVO
   // =========================================================================
   async function renderOperativoDashboard() {
     setTopbar(
       'Resumen Ejecutivo — ' + (state.tenant?.nombre_empresa || 'Mi Empresa'),
-      'Pulso comercial en tiempo real, cartera activa y prioridades del día'
+      'Pulso comercial en tiempo real, cartera activa y compromisos del día'
     );
 
     const tenantId = state.profile?.id_tenant;
-    const { data: companies } = await supabase
-      .from('companies')
-      .select('*')
-      .eq('id_tenant', tenantId)
-      .order('fecha_creacion', { ascending: false });
+    const [{ data: companies }, { data: events }, { data: tasks }] = await Promise.all([
+      supabase.from('companies').select('*').eq('id_tenant', tenantId).order('fecha_creacion', { ascending: false }),
+      supabase.from('events').select('*').eq('id_tenant', tenantId).eq('estado', 'programado').order('fecha_inicio', { ascending: true }),
+      supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).eq('estado_tarea', 'pendiente').order('fecha_vencimiento', { ascending: true })
+    ]);
+
     state.companies = companies || [];
+    state.events = events || [];
+    state.tasks = tasks || [];
 
     const totalValor = state.companies.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
     const ganados = state.companies.filter(c => c.etapa_pipeline === 'ganado');
     const valorGanado = ganados.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
-    const activos = state.companies.filter(c => c.etapa_pipeline !== 'ganado' && c.etapa_pipeline !== 'perdido');
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
@@ -552,19 +555,19 @@
           <div class="kpi-foot">${state.companies.length} empresas / prospectos registrados</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">OPORTUNIDADES EN NEGOCIACIÓN</div>
-          <div class="kpi-value">${activos.length}</div>
-          <div class="kpi-foot">En seguimiento comercial activo</div>
+          <div class="kpi-label">REUNIONES EN CALENDARIO</div>
+          <div class="kpi-value">${state.events.length}</div>
+          <div class="kpi-foot"><span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('calendario')">Ver calendario de equipo →</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">TAREAS COMERCIALES PENDIENTES</div>
+          <div class="kpi-value">${state.tasks.length}</div>
+          <div class="kpi-foot"><span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('tareas')">Gestionar seguimientos →</span></div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VENTAS CERRADAS (GANADAS)</div>
           <div class="kpi-value" style="color:var(--success);">S/ ${valorGanado.toFixed(2)}</div>
           <div class="kpi-foot">${ganados.length} clientes ganados</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">PLAN DE TU EMPRESA</div>
-          <div class="kpi-value" style="font-size:19px;">${PLAN_LABELS[state.tenant?.plan] || 'Business (S/ 299)'}</div>
-          <div class="kpi-foot">Agentes ARM IA listos en Hito 3</div>
         </div>
       </div>
 
@@ -614,6 +617,9 @@
     `;
   }
 
+  // =========================================================================
+  // DIRECTORIO Y FICHA 360°
+  // =========================================================================
   async function renderOperativoClientes() {
     setTopbar('Directorio de Clientes y Prospectos', 'Haz clic en cualquier cliente para abrir su Ficha 360°, contactos y timeline');
     const tenantId = state.profile?.id_tenant;
@@ -776,9 +782,6 @@
     });
   };
 
-  // =========================================================================
-  // FICHA 360° COMPLETA DEL CLIENTE (DATOS + CONTACTOS + NOTAS + TAREAS + WA)
-  // =========================================================================
   async function renderOperativoFicha360(companyId) {
     if (!companyId) {
       await navigateTo('clientes');
@@ -816,13 +819,13 @@
       <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">← Volver al Directorio</button>
         <div class="toolbar">
+          <button class="btn-secondary btn-sm" onclick="openNewEventModal('${escapeHtml(company.nombre_fantasia || company.razon_social)}')">📅 Agendar Reunión</button>
           <button class="btn-secondary btn-sm" onclick="openEditCompanyModal('${company.id}')">✏️ Editar Empresa</button>
           <button class="btn-danger btn-sm" onclick="deleteCompany('${company.id}')">Eliminar</button>
         </div>
       </div>
 
       <div class="ficha-grid">
-        <!-- COLUMNA IZQUIERDA: DATOS DE EMPRESA Y CONTACTOS -->
         <div>
           <div class="panel-card">
             <div class="panel-header">
@@ -894,11 +897,10 @@
           </div>
         </div>
 
-        <!-- COLUMNA DERECHA: BITÁCORA CRONOLÓGICA Y TAREAS -->
         <div>
           <div class="panel-card">
             <div class="panel-header">
-              <h2>Registrar Actividad, Nota o Tarea</h2>
+              <h2>Registrar Nota o Tarea de Seguimiento</h2>
             </div>
             <div class="panel-body">
               <form id="formNewNote" class="form-grid">
@@ -908,9 +910,9 @@
                     <select id="noteTipo">
                       <option value="nota">📝 Nota Interna</option>
                       <option value="llamada">📞 Llamada Realizada</option>
-                      <option value="reunion">🤝 Reunión / Demo</option>
+                      <option value="reunion">🤝 Resumen de Reunión</option>
                       <option value="email">✉️ Correo Enviado</option>
-                      <option value="tarea">⏰ Tarea / Seguimiento</option>
+                      <option value="tarea">✅ Tarea de Seguimiento</option>
                     </select>
                   </div>
                   <div class="field-group">
@@ -1150,19 +1152,20 @@
     }
   };
 
-  window.completeTaskNote = async function (noteId, companyId) {
+  window.completeTaskNote = async function (noteId, companyId = null) {
     try {
       const { error } = await supabase.from('notes').update({ estado_tarea: 'completada' }).eq('id', noteId);
       if (error) throw error;
       showToast('Tarea completada', 'success');
-      await renderOperativoFicha360(companyId);
+      if (companyId) await renderOperativoFicha360(companyId);
+      else await renderOperativoTareas();
     } catch (err) {
       showToast('Error: ' + err.message, 'error');
     }
   };
 
   // =========================================================================
-  // PIPELINE KANBAN INTERACTIVO (ARRASTRAR Y SOLTAR + CLICK A FICHA 360)
+  // PIPELINE KANBAN INTERACTIVO
   // =========================================================================
   async function renderOperativoPipeline() {
     setTopbar('Pipeline Comercial Kanban', 'Arrastra las tarjetas entre columnas o haz clic en ellas para abrir su Ficha 360°');
@@ -1287,57 +1290,550 @@
   };
 
   // =========================================================================
-  // AGENDA Y TAREAS COLABORATIVAS (CRUD COMPLETO)
+  // CALENDARIO COLABORATIVO DE EQUIPO (ANTI-CRUCES, ONLINE/PRESENCIAL)
   // =========================================================================
   async function renderOperativoCalendario() {
-    setTopbar('Agenda & Tareas Colaborativas', 'Reuniones, llamadas y compromisos de seguimiento de tu equipo');
+    setTopbar(
+      'Calendario Colaborativo de Equipo',
+      'Agenda compartida con detección de cruces de horario, reuniones Online o Presenciales y participantes'
+    );
+
     const tenantId = state.profile?.id_tenant;
-    const { data: events } = await supabase
-      .from('events')
-      .select('*')
-      .eq('id_tenant', tenantId)
-      .order('fecha_inicio', { ascending: true });
+    const [{ data: events }, { data: users }] = await Promise.all([
+      supabase.from('events').select('*').eq('id_tenant', tenantId).order('fecha_inicio', { ascending: true }),
+      supabase.from('profiles').select('id, nombre_completo, email, rol').eq('id_tenant', tenantId)
+    ]);
+
     state.events = events || [];
+    state.users = users || [];
+
+    // Auto-completar eventos vencidos si tienen auto_completar = true
+    const now = new Date();
+    const expiredIds = state.events
+      .filter(ev => ev.estado === 'programado' && ev.auto_completar && ev.fecha_fin && new Date(ev.fecha_fin) < now)
+      .map(ev => ev.id);
+
+    if (expiredIds.length > 0) {
+      await supabase.from('events').update({ estado: 'completado' }).in('id', expiredIds);
+      state.events.forEach(ev => {
+        if (expiredIds.includes(ev.id)) ev.estado = 'completado';
+      });
+    }
+
+    const filteredEvents = state.calUserFilter === 'all'
+      ? state.events
+      : state.events.filter(ev =>
+          ev.id_creador === state.calUserFilter ||
+          (Array.isArray(ev.participantes_internos) && ev.participantes_internos.includes(state.calUserFilter))
+        );
+
+    const year = state.calDate.getFullYear();
+    const month = state.calDate.getMonth();
+    const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
+      <div class="cal-toolbar">
+        <div class="toolbar">
+          <button class="btn-secondary btn-sm" onclick="changeCalMonth(-1)">◀ Anterior</button>
+          <strong style="font-size:16px; min-width:150px; text-align:center;">${monthNames[month]} ${year}</strong>
+          <button class="btn-secondary btn-sm" onclick="changeCalMonth(1)">Siguiente ▶</button>
+          <button class="btn-secondary btn-sm" onclick="resetCalToday()">Hoy</button>
+        </div>
+
+        <div class="toolbar">
+          <select id="calMemberFilter" onchange="setCalUserFilter(this.value)" style="width:auto; min-width:200px;">
+            <option value="all" ${state.calUserFilter === 'all' ? 'selected' : ''}>👥 Todo el Equipo (Ver cruces)</option>
+            ${state.users.map(u => `<option value="${u.id}" ${state.calUserFilter === u.id ? 'selected' : ''}>👤 ${escapeHtml(u.nombre_completo || u.email)}</option>`).join('')}
+          </select>
+
+          <div style="display:flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden;">
+            <button class="btn-sm" style="border:none; cursor:pointer; background:${state.calView === 'mes' ? 'var(--brand-primary)' : '#fff'}; color:${state.calView === 'mes' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setCalView('mes')">Mes</button>
+            <button class="btn-sm" style="border:none; cursor:pointer; background:${state.calView === 'lista' ? 'var(--brand-primary)' : '#fff'}; color:${state.calView === 'lista' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setCalView('lista')">Agenda Lista</button>
+          </div>
+
+          <button class="btn-primary btn-sm" onclick="openNewEventModal()">+ Nueva Reunión / Evento</button>
+        </div>
+      </div>
+
+      ${state.calView === 'mes' ? renderCalendarMonthGrid(year, month, filteredEvents) : renderCalendarListView(filteredEvents)}
+    `;
+  }
+
+  function renderCalendarMonthGrid(year, month, eventsList) {
+    const firstDay = new Date(year, month, 1);
+    let startWeekday = firstDay.getDay(); // 0=Dom .. 6=Sab
+    startWeekday = startWeekday === 0 ? 6 : startWeekday - 1; // Convertir a 0=Lun .. 6=Dom
+
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const prevMonthDays = new Date(year, month, 0).getDate();
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    const dayHeaders = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    let cellsHtml = '';
+
+    // Días mes anterior
+    for (let i = startWeekday - 1; i >= 0; i--) {
+      const d = prevMonthDays - i;
+      cellsHtml += `<div class="cal-cell other-month"><div class="cal-cell-top"><span class="cal-day-num">${d}</span></div></div>`;
+    }
+
+    // Días del mes actual
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const isToday = dateStr === todayStr;
+      const dayEvents = eventsList.filter(ev => (ev.fecha_inicio || '').slice(0, 10) === dateStr);
+
+      cellsHtml += `
+        <div class="cal-cell ${isToday ? 'today' : ''}">
+          <div class="cal-cell-top">
+            <span class="cal-day-num">${day}</span>
+            <button class="cal-add-mini" title="Agendar este día" onclick="openNewEventModal('', '${dateStr}')">+</button>
+          </div>
+          ${dayEvents.map(ev => {
+            const timeLabel = ev.fecha_inicio ? new Date(ev.fecha_inicio).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) : '';
+            const isPresencial = (ev.descripcion || '').includes('[PRESENCIAL]');
+            const cls = ev.estado === 'completado' ? 'completado' : (isPresencial ? 'presencial' : '');
+            return `
+              <div class="cal-event-pill ${cls}" onclick="openEventDetailModal('${ev.id}')" title="${escapeHtml(ev.titulo)}">
+                ${timeLabel} ${isPresencial ? '📍' : '💻'} ${escapeHtml(ev.titulo)}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    // Completar grilla a múltiplo de 7
+    const totalCells = startWeekday + daysInMonth;
+    const remainder = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7);
+    for (let i = 1; i <= remainder; i++) {
+      cellsHtml += `<div class="cal-cell other-month"><div class="cal-cell-top"><span class="cal-day-num">${i}</span></div></div>`;
+    }
+
+    return `
+      <div class="cal-grid-header">
+        ${dayHeaders.map(d => `<div class="cal-day-name">${d}</div>`).join('')}
+      </div>
+      <div class="cal-grid-body">
+        ${cellsHtml}
+      </div>
+    `;
+  }
+
+  function renderCalendarListView(eventsList) {
+    return `
       <div class="panel-card">
         <div class="panel-header">
-          <h2>Compromisos y Reuniones (${state.events.length})</h2>
-          <button class="btn-primary btn-sm" onclick="openNewEventModal()">+ Agendar Reunión / Tarea</button>
+          <h2>Cronograma Completo de Equipo (${eventsList.length} eventos)</h2>
         </div>
         <div class="table-responsive">
           <table>
             <thead>
               <tr>
-                <th>Actividad</th>
-                <th>Tipo</th>
-                <th>Fecha y Hora</th>
+                <th>Fecha y Horario</th>
+                <th>Evento / Reunión</th>
+                <th>Modalidad / Ubicación</th>
+                <th>Responsable & Equipo</th>
                 <th>Estado</th>
                 <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
-              ${state.events.length === 0
-                ? `<tr><td colspan="5" style="text-align:center; padding:28px;">No hay eventos programados aún. Haz clic en <strong>+ Agendar Reunión / Tarea</strong>.</td></tr>`
-                : state.events.map(ev => `
+              ${eventsList.length === 0
+                ? `<tr><td colspan="6" style="text-align:center; padding:28px;">No hay eventos registrados para este filtro.</td></tr>`
+                : eventsList.map(ev => {
+                    const creator = state.users.find(u => u.id === ev.id_creador);
+                    const isPresencial = (ev.descripcion || '').includes('[PRESENCIAL]');
+                    return `
+                      <tr>
+                        <td>
+                          <strong>${formatDate(ev.fecha_inicio)}</strong>
+                          <div style="font-size:12px; color:var(--text-secondary);">
+                            ${formatTimeOnly(ev.fecha_inicio)} – ${formatTimeOnly(ev.fecha_fin)}
+                          </div>
+                        </td>
+                        <td>
+                          <strong style="cursor:pointer; color:var(--brand-primary);" onclick="openEventDetailModal('${ev.id}')">${escapeHtml(ev.titulo)}</strong>
+                          <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml((ev.descripcion || '').replace('[PRESENCIAL]', '').replace('[ONLINE]', '').trim())}</div>
+                        </td>
+                        <td>
+                          <span class="badge ${isPresencial ? 'badge-warning' : 'badge-info'}">
+                            ${isPresencial ? '📍 Presencial' : '💻 Online'}
+                          </span>
+                          ${ev.link_reunion ? `<div style="font-size:12px; margin-top:4px;">${escapeHtml(ev.link_reunion)}</div>` : ''}
+                        </td>
+                        <td>
+                          <div style="font-size:13px; font-weight:600;">${escapeHtml(creator?.nombre_completo || 'Equipo')}</div>
+                          <div style="font-size:11px; color:var(--text-secondary);">${(ev.participantes_internos || []).length} participantes</div>
+                        </td>
+                        <td>
+                          <span class="badge ${ev.estado === 'completado' ? 'badge-success' : 'badge-purple'}">${escapeHtml(ev.estado || 'programado')}</span>
+                        </td>
+                        <td>
+                          <button class="btn-secondary btn-sm" onclick="openEventDetailModal('${ev.id}')">Detalle</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  window.changeCalMonth = async function (delta) {
+    state.calDate.setMonth(state.calDate.getMonth() + delta);
+    await renderOperativoCalendario();
+  };
+
+  window.resetCalToday = async function () {
+    state.calDate = new Date();
+    await renderOperativoCalendario();
+  };
+
+  window.setCalUserFilter = async function (val) {
+    state.calUserFilter = val;
+    await renderOperativoCalendario();
+  };
+
+  window.setCalView = async function (view) {
+    state.calView = view;
+    await renderOperativoCalendario();
+  };
+
+  window.openNewEventModal = function (prefillClient = '', prefillDate = '') {
+    const baseDate = prefillDate || new Date().toISOString().slice(0, 10);
+    const defaultStart = `${baseDate}T10:00`;
+    const defaultEnd = `${baseDate}T11:00`;
+
+    const body = `
+      <form id="formNewEvent" class="form-grid">
+        <div id="conflictWarningBox" class="conflict-banner hidden"></div>
+
+        <div class="field-group">
+          <label>Título de la Reunión / Evento *</label>
+          <input type="text" id="evTitulo" required value="${prefillClient ? 'Reunión con ' + escapeHtml(prefillClient) : ''}" placeholder="Ej. Demo Comercial — Empresa ABC" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Tipo de Actividad</label>
+            <select id="evTipo">
+              <option value="reunion">🤝 Reunión Comercial / Demo</option>
+              <option value="llamada">📞 Llamada / Videollamada</option>
+              <option value="visita">🏢 Visita Técnica / Presencial</option>
+              <option value="capacitacion">🎓 Onboarding / Capacitación</option>
+              <option value="evento">📌 Evento Interno</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Modalidad</label>
+            <select id="evModalidad" onchange="toggleEventModalityFields()">
+              <option value="ONLINE">💻 Online (Meet / Zoom / Teams)</option>
+              <option value="PRESENCIAL">📍 Presencial (Dirección y Referencia)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Inicio *</label>
+            <input type="datetime-local" id="evInicio" value="${defaultStart}" required onchange="checkScheduleConflict()" />
+          </div>
+          <div class="field-group">
+            <label>Fin (Duración) *</label>
+            <input type="datetime-local" id="evFin" value="${defaultEnd}" required onchange="checkScheduleConflict()" />
+          </div>
+        </div>
+
+        <div id="onlineFieldsBox" class="field-group">
+          <label>Enlace de Videollamada (Meet / Zoom)</label>
+          <input type="url" id="evLinkOnline" placeholder="https://meet.google.com/..." />
+        </div>
+
+        <div id="presencialFieldsBox" class="form-grid hidden">
+          <div class="field-group">
+            <label>Dirección Exacta *</label>
+            <input type="text" id="evDireccion" placeholder="Ej. Av. La Marina 2340, San Miguel" />
+          </div>
+          <div class="field-group">
+            <label>Referencia / Piso / Oficina</label>
+            <input type="text" id="evReferencia" placeholder="Ej. Frente a Plaza San Miguel, Torre B Piso 4" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Participantes Internos (Equipo — evita cruces de agenda)</label>
+          <div class="team-checkbox-grid">
+            ${state.users.map(u => `
+              <label class="team-checkbox-item">
+                <input type="checkbox" name="evTeamMember" value="${u.id}" ${u.id === state.user?.id ? 'checked' : ''} style="width:auto;" onchange="checkScheduleConflict()" />
+                <span>${escapeHtml(u.nombre_completo || u.email)}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Invitados Externos (Correos o nombres separados por coma)</label>
+          <input type="text" id="evExternos" placeholder="Ej. gerente@cliente.com, Juan Pérez" />
+        </div>
+
+        <div class="field-group">
+          <label>Agenda / Notas Previas</label>
+          <textarea id="evDesc" rows="2" placeholder="Temas a tratar o requerimientos..."></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
+          <button type="submit" class="btn-primary">Agendar en Calendario</button>
+        </div>
+      </form>
+    `;
+    openModal('Agendar Evento Colaborativo', body);
+    checkScheduleConflict();
+
+    document.getElementById('formNewEvent').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const startVal = document.getElementById('evInicio').value;
+      const endVal = document.getElementById('evFin').value;
+      const startDate = new Date(startVal);
+      const endDate = new Date(endVal);
+
+      if (endDate <= startDate) {
+        showToast('La hora de fin debe ser posterior a la hora de inicio', 'error');
+        return;
+      }
+
+      const modalidad = document.getElementById('evModalidad').value;
+      const linkOnline = document.getElementById('evLinkOnline').value.trim();
+      const direccion = document.getElementById('evDireccion').value.trim();
+      const referencia = document.getElementById('evReferencia').value.trim();
+      const rawNotes = document.getElementById('evDesc').value.trim();
+
+      const locationText = modalidad === 'PRESENCIAL'
+        ? `${direccion}${referencia ? ' (Ref: ' + referencia + ')' : ''}`
+        : linkOnline;
+
+      const fullDesc = `[${modalidad}] ${rawNotes}`.trim();
+
+      const selectedTeam = Array.from(document.querySelectorAll('input[name="evTeamMember"]:checked')).map(cb => cb.value);
+      const externosArr = document.getElementById('evExternos').value
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      try {
+        const { error } = await supabase.from('events').insert([{
+          id_tenant: state.profile.id_tenant,
+          id_creador: state.user.id,
+          titulo: document.getElementById('evTitulo').value.trim(),
+          descripcion: fullDesc,
+          tipo: document.getElementById('evTipo').value,
+          fecha_inicio: startDate.toISOString(),
+          fecha_fin: endDate.toISOString(),
+          link_reunion: locationText || null,
+          participantes_internos: selectedTeam,
+          participantes_externos: externosArr,
+          estado: 'programado',
+          auto_completar: true
+        }]);
+        if (error) throw error;
+        closeModal();
+        showToast('Evento agendado en el calendario de equipo', 'success');
+        if (state.activeRoute === 'calendario') {
+          await renderOperativoCalendario();
+        }
+      } catch (err) {
+        showToast('Error al agendar: ' + err.message, 'error');
+      }
+    });
+  };
+
+  window.toggleEventModalityFields = function () {
+    const mod = document.getElementById('evModalidad')?.value;
+    const onlineBox = document.getElementById('onlineFieldsBox');
+    const presBox = document.getElementById('presencialFieldsBox');
+    if (mod === 'PRESENCIAL') {
+      onlineBox.classList.add('hidden');
+      presBox.classList.remove('hidden');
+    } else {
+      onlineBox.classList.remove('hidden');
+      presBox.classList.add('hidden');
+    }
+  };
+
+  window.checkScheduleConflict = function () {
+    const startVal = document.getElementById('evInicio')?.value;
+    const endVal = document.getElementById('evFin')?.value;
+    const warnBox = document.getElementById('conflictWarningBox');
+    if (!startVal || !endVal || !warnBox) return;
+
+    const sNew = new Date(startVal).getTime();
+    const eNew = new Date(endVal).getTime();
+    const selectedUsers = Array.from(document.querySelectorAll('input[name="evTeamMember"]:checked')).map(cb => cb.value);
+
+    const overlaps = state.events.filter(ev => {
+      if (ev.estado === 'cancelado' || ev.estado === 'completado') return false;
+      const sEv = new Date(ev.fecha_inicio).getTime();
+      const eEv = new Date(ev.fecha_fin || ev.fecha_inicio).getTime();
+      const timeOverlap = sNew < eEv && eNew > sEv;
+      if (!timeOverlap) return false;
+      const evUsers = [ev.id_creador, ...(ev.participantes_internos || [])];
+      return selectedUsers.some(uid => evUsers.includes(uid));
+    });
+
+    if (overlaps.length > 0) {
+      warnBox.innerHTML = `⚠️ <strong>Cruce de horario detectado:</strong> Ya existe "${escapeHtml(overlaps[0].titulo)}" (${formatTimeOnly(overlaps[0].fecha_inicio)} - ${formatTimeOnly(overlaps[0].fecha_fin)}) con uno de los participantes seleccionados.`;
+      warnBox.classList.remove('hidden');
+    } else {
+      warnBox.classList.add('hidden');
+    }
+  };
+
+  window.openEventDetailModal = function (eventId) {
+    const ev = state.events.find(x => x.id === eventId);
+    if (!ev) return;
+    const isPresencial = (ev.descripcion || '').includes('[PRESENCIAL]');
+    const cleanDesc = (ev.descripcion || '').replace('[PRESENCIAL]', '').replace('[ONLINE]', '').trim();
+    const teamNames = (ev.participantes_internos || [])
+      .map(uid => state.users.find(u => u.id === uid)?.nombre_completo)
+      .filter(Boolean);
+
+    const body = `
+      <div style="display:flex; flex-direction:column; gap:14px; font-size:14px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <span class="badge ${isPresencial ? 'badge-warning' : 'badge-info'}">${isPresencial ? '📍 Presencial' : '💻 Online'}</span>
+          <span class="badge ${ev.estado === 'completado' ? 'badge-success' : 'badge-purple'}">${escapeHtml(ev.estado || 'programado')}</span>
+        </div>
+
+        <div>
+          <span style="font-size:12px; color:var(--text-secondary); display:block;">Fecha y Horario</span>
+          <strong>${formatDate(ev.fecha_inicio)} · ${formatTimeOnly(ev.fecha_inicio)} a ${formatTimeOnly(ev.fecha_fin)}</strong>
+        </div>
+
+        ${ev.link_reunion ? `
+          <div>
+            <span style="font-size:12px; color:var(--text-secondary); display:block;">${isPresencial ? 'Dirección y Referencia' : 'Enlace de Reunión'}</span>
+            ${!isPresencial && ev.link_reunion.startsWith('http')
+              ? `<a href="${escapeHtml(ev.link_reunion)}" target="_blank" rel="noopener" style="color:var(--brand-primary); font-weight:600;">${escapeHtml(ev.link_reunion)}</a>`
+              : `<strong>${escapeHtml(ev.link_reunion)}</strong>`
+            }
+          </div>
+        ` : ''}
+
+        <div>
+          <span style="font-size:12px; color:var(--text-secondary); display:block;">Equipo Participante</span>
+          <strong>${teamNames.length ? escapeHtml(teamNames.join(', ')) : 'Solo creador'}</strong>
+        </div>
+
+        ${(ev.participantes_externos || []).length > 0 ? `
+          <div>
+            <span style="font-size:12px; color:var(--text-secondary); display:block;">Invitados Externos</span>
+            <strong>${escapeHtml(ev.participantes_externos.join(', '))}</strong>
+          </div>
+        ` : ''}
+
+        ${cleanDesc ? `
+          <div>
+            <span style="font-size:12px; color:var(--text-secondary); display:block;">Notas / Agenda</span>
+            <p style="background:var(--bg-page); padding:10px; border-radius:8px; margin-top:4px;">${escapeHtml(cleanDesc)}</p>
+          </div>
+        ` : ''}
+
+        <div class="modal-actions">
+          <button type="button" class="btn-danger btn-sm" onclick="deleteEvent('${ev.id}')">Eliminar</button>
+          ${ev.estado !== 'completado' ? `<button type="button" class="btn-success-soft btn-sm" onclick="completeEvent('${ev.id}')">✓ Marcar Realizada</button>` : ''}
+          <button type="button" class="btn-secondary btn-sm" onclick="closeModal()">Cerrar</button>
+        </div>
+      </div>
+    `;
+    openModal(ev.titulo, body);
+  };
+
+  window.completeEvent = async function (eventId) {
+    try {
+      const { error } = await supabase.from('events').update({ estado: 'completado' }).eq('id', eventId);
+      if (error) throw error;
+      closeModal();
+      showToast('Reunión marcada como realizada', 'success');
+      await renderOperativoCalendario();
+    } catch (err) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
+
+  window.deleteEvent = async function (eventId) {
+    if (!confirm('¿Eliminar esta reunión del calendario?')) return;
+    try {
+      const { error } = await supabase.from('events').delete().eq('id', eventId);
+      if (error) throw error;
+      closeModal();
+      showToast('Reunión eliminada', 'success');
+      await renderOperativoCalendario();
+    } catch (err) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
+
+  // =========================================================================
+  // VISTA DEDICADA: TAREAS Y SEGUIMIENTOS DE CLIENTES
+  // =========================================================================
+  async function renderOperativoTareas() {
+    setTopbar('Tareas & Seguimientos Comerciales', 'Pendientes operativos vinculados a cada prospecto y cliente');
+    const tenantId = state.profile?.id_tenant;
+    const [{ data: tasks }, { data: companies }] = await Promise.all([
+      supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).order('fecha_vencimiento', { ascending: true }),
+      supabase.from('companies').select('id, razon_social, nombre_fantasia').eq('id_tenant', tenantId)
+    ]);
+
+    state.tasks = tasks || [];
+    const compMap = {};
+    (companies || []).forEach(c => { compMap[c.id] = c.nombre_fantasia || c.razon_social; });
+
+    const container = document.getElementById('viewContainer');
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2>Listado de Tareas (${state.tasks.length})</h2>
+          <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">Ir a Clientes para crear tarea</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Cliente / Empresa</th>
+                <th>Tarea / Acción</th>
+                <th>Vencimiento</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${state.tasks.length === 0
+                ? `<tr><td colspan="5" style="text-align:center; padding:28px;">No hay tareas de seguimiento registradas aún.</td></tr>`
+                : state.tasks.map(t => `
                   <tr>
                     <td>
-                      <strong>${escapeHtml(ev.titulo)}</strong>
-                      <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(ev.descripcion || '')}</div>
+                      <strong style="cursor:pointer; color:var(--brand-primary);" onclick="navigateTo('ficha', '${t.id_empresa}')">
+                        ${escapeHtml(compMap[t.id_empresa] || 'Cliente')}
+                      </strong>
                     </td>
-                    <td><span class="badge badge-purple">${escapeHtml(ev.tipo || 'reunion')}</span></td>
-                    <td>${formatDateTime(ev.fecha_inicio)}</td>
+                    <td>${escapeHtml(t.contenido)}</td>
+                    <td>${t.fecha_vencimiento ? formatDateTime(t.fecha_vencimiento) : 'Sin fecha'}</td>
                     <td>
-                      <span class="badge ${ev.estado === 'completado' ? 'badge-success' : 'badge-warning'}">
-                        ${escapeHtml(ev.estado || 'programado')}
+                      <span class="badge ${t.estado_tarea === 'completada' ? 'badge-success' : 'badge-warning'}">
+                        ${escapeHtml(t.estado_tarea || 'pendiente')}
                       </span>
                     </td>
                     <td>
-                      <div class="toolbar">
-                        ${ev.estado !== 'completado' ? `<button class="btn-success-soft btn-sm" onclick="completeEvent('${ev.id}')">✓</button>` : ''}
-                        <button class="btn-danger btn-sm" onclick="deleteEvent('${ev.id}')">×</button>
-                      </div>
+                      ${t.estado_tarea !== 'completada'
+                        ? `<button class="btn-success-soft btn-sm" onclick="completeTaskNote('${t.id}')">✓ Completar</button>`
+                        : `<span style="font-size:12px; color:var(--text-muted);">Listo</span>`
+                      }
                     </td>
                   </tr>
                 `).join('')
@@ -1348,96 +1844,6 @@
       </div>
     `;
   }
-
-  window.openNewEventModal = function () {
-    const now = new Date();
-    now.setMinutes(0);
-    now.setHours(now.getHours() + 1);
-    const defaultStart = now.toISOString().slice(0, 16);
-
-    const body = `
-      <form id="formNewEvent" class="form-grid">
-        <div class="field-group">
-          <label>Título de la Actividad *</label>
-          <input type="text" id="evTitulo" required placeholder="Ej. Demo Kinetio Core con Gerencia" />
-        </div>
-        <div class="form-row-2">
-          <div class="field-group">
-            <label>Tipo</label>
-            <select id="evTipo">
-              <option value="reunion">Reunión / Demo</option>
-              <option value="llamada">Llamada Comercial</option>
-              <option value="seguimiento">Seguimiento</option>
-              <option value="tarea">Tarea Interna</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label>Fecha y Hora *</label>
-            <input type="datetime-local" id="evInicio" value="${defaultStart}" required />
-          </div>
-        </div>
-        <div class="field-group">
-          <label>Notas / Enlace de Reunión</label>
-          <textarea id="evDesc" rows="2" placeholder="Link de Meet/Zoom o agenda..."></textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar en Agenda</button>
-        </div>
-      </form>
-    `;
-    openModal('Agendar Reunión o Tarea', body);
-
-    document.getElementById('formNewEvent').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const startIso = new Date(document.getElementById('evInicio').value).toISOString();
-      const endDate = new Date(document.getElementById('evInicio').value);
-      endDate.setHours(endDate.getHours() + 1);
-
-      try {
-        const { error } = await supabase.from('events').insert([{
-          id_tenant: state.profile.id_tenant,
-          id_creador: state.user.id,
-          titulo: document.getElementById('evTitulo').value.trim(),
-          descripcion: document.getElementById('evDesc').value.trim(),
-          tipo: document.getElementById('evTipo').value,
-          fecha_inicio: startIso,
-          fecha_fin: endDate.toISOString(),
-          estado: 'programado',
-          auto_completar: true
-        }]);
-        if (error) throw error;
-        closeModal();
-        showToast('Actividad agendada', 'success');
-        await renderOperativoCalendario();
-      } catch (err) {
-        showToast('Error al agendar: ' + err.message, 'error');
-      }
-    });
-  };
-
-  window.completeEvent = async function (eventId) {
-    try {
-      const { error } = await supabase.from('events').update({ estado: 'completado' }).eq('id', eventId);
-      if (error) throw error;
-      showToast('Actividad marcada como completada', 'success');
-      await renderOperativoCalendario();
-    } catch (err) {
-      showToast('Error: ' + err.message, 'error');
-    }
-  };
-
-  window.deleteEvent = async function (eventId) {
-    if (!confirm('¿Eliminar esta actividad de la agenda?')) return;
-    try {
-      const { error } = await supabase.from('events').delete().eq('id', eventId);
-      if (error) throw error;
-      showToast('Actividad eliminada', 'success');
-      await renderOperativoCalendario();
-    } catch (err) {
-      showToast('Error: ' + err.message, 'error');
-    }
-  };
 
   // =========================================================================
   // VISTA PREPARADA HITO 3: AGENTES ARM CON IA GRATUITA
@@ -1636,6 +2042,15 @@
       return new Date(iso).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
     } catch {
       return iso;
+    }
+  }
+
+  function formatTimeOnly(iso) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
     }
   }
 
