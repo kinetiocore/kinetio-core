@@ -24,7 +24,9 @@
     calDate: new Date(),
     calView: 'mes',
     calUserFilter: 'all',
-    lastMagicResult: null
+    lastMagicResult: null,
+    magicImageBase64: null,
+    magicImageMime: null
   };
 
   const PLAN_PRICES = { basico: 79, pro: 149, enterprise: 299 };
@@ -652,6 +654,8 @@
   // HITO 3: CENTRO DE AGENTES ARM CON IA GRATUITA EN VIVO
   // =========================================================================
   async function renderOperativoAgentesIA() {
+    state.magicImageBase64 = null;
+    state.magicImageMime = null;
     setTopbar('Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de 4 agentes IA trabajando 24/7 sin fricción operativa');
 
     const tenantId = state.profile?.id_tenant;
@@ -666,22 +670,37 @@
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
-      <!-- AGENTE 1: CAPTURA MÁGICA CERO-FRICCIÓN -->
+      <!-- AGENTE 1: CAPTURA MÁGICA CERO-FRICCIÓN (TEXTO + IMAGEN) -->
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h2>🤖 Agente 1: Capturador Cero-Fricción ("Pegar y Crear")</h2>
-            <p style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Pega aquí una conversación de WhatsApp, correo o nota rápida. El agente extraerá todos los datos y creará la ficha lista.</p>
+            <h2>🤖 Agente 1: Capturador Cero-Fricción ("Pegar Texto o Imagen")</h2>
+            <p style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Pega un chat de WhatsApp, o pega/sube una foto de tarjeta de presentación, captura de chat o ficha RUC.</p>
           </div>
-          <span class="ai-badge-live">En Vivo · Gemini Flash</span>
+          <span class="ai-badge-live">Multimodal · Gemini Vision</span>
         </div>
         <div class="panel-body">
           <div class="field-group">
-            <textarea id="magicCaptureInput" rows="4" placeholder="Ejemplo: Hola, soy Carlos Mendoza gerente de Logística del Sur SAC (RUC 20601234567). Nos interesa el plan Pro para 8 vendedores. Mi correo es cmendoza@logisticasur.pe y mi cel 999888777. Queremos ver una demo este viernes."></textarea>
+            <textarea id="magicCaptureInput" rows="3" onpaste="handleMagicPasteImage(event)" placeholder="Pega texto aquí o presiona Ctrl+V para pegar una captura de pantalla / foto..."></textarea>
           </div>
-          <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:10px;">
+
+          <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div class="toolbar">
+              <input type="file" id="magicImageFile" accept="image/*" class="hidden" onchange="handleMagicFileSelect(event)" />
+              <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('magicImageFile').click()">🖼️ Subir Foto / Captura</button>
+              <span style="font-size:12px; color:var(--text-muted);">o pega una imagen con Ctrl + V</span>
+            </div>
             <button id="btnRunMagicCapture" class="btn-primary" onclick="runMagicCaptureAgent()">✨ Extraer Datos con IA</button>
           </div>
+
+          <div id="magicImagePreviewBox" class="hidden" style="margin-top:12px; padding:10px; border:1px dashed var(--brand-primary); border-radius:8px; background:var(--brand-light); display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <img id="magicImageThumb" src="" alt="Vista previa" style="max-height:72px; border-radius:6px; border:1px solid var(--border-color);" />
+              <span style="font-size:12px; font-weight:600; color:var(--brand-primary);">Imagen lista para analizar con IA</span>
+            </div>
+            <button type="button" class="btn-danger btn-sm" onclick="clearMagicImage()">Quitar</button>
+          </div>
+
           <div id="magicCapturePreview" class="hidden" style="margin-top:18px; padding-top:18px; border-top:1px solid var(--border-color);"></div>
         </div>
       </div>
@@ -728,20 +747,67 @@
     `;
   }
 
+  window.handleMagicPasteImage = function (e) {
+    const items = e.clipboardData?.items || [];
+    for (let item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          loadMagicImageFile(file);
+        }
+        break;
+      }
+    }
+  };
+
+  window.handleMagicFileSelect = function (e) {
+    const file = e.target.files?.[0];
+    if (file) loadMagicImageFile(file);
+  };
+
+  function loadMagicImageFile(file) {
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      state.magicImageBase64 = ev.target.result;
+      state.magicImageMime = file.type || 'image/png';
+      const box = document.getElementById('magicImagePreviewBox');
+      const img = document.getElementById('magicImageThumb');
+      if (img && box) {
+        img.src = state.magicImageBase64;
+        box.classList.remove('hidden');
+      }
+      showToast('Imagen cargada para análisis IA', 'success');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  window.clearMagicImage = function () {
+    state.magicImageBase64 = null;
+    state.magicImageMime = null;
+    const box = document.getElementById('magicImagePreviewBox');
+    const inp = document.getElementById('magicImageFile');
+    if (box) box.classList.add('hidden');
+    if (inp) inp.value = '';
+  };
+
   window.runMagicCaptureAgent = async function () {
     const rawText = (document.getElementById('magicCaptureInput')?.value || '').trim();
-    if (!rawText) {
-      showToast('Pega primero un mensaje de WhatsApp o correo para analizar', 'error');
+    if (!rawText && !state.magicImageBase64) {
+      showToast('Pega un texto o sube/pega una imagen para analizar', 'error');
       return;
     }
 
     const btn = document.getElementById('btnRunMagicCapture');
     const preview = document.getElementById('magicCapturePreview');
     btn.disabled = true;
-    btn.textContent = 'Analizando texto con IA...';
+    btn.textContent = state.magicImageBase64 ? 'Leyendo imagen y texto con IA...' : 'Analizando texto con IA...';
 
     try {
-      const res = await callArmAgent('captura_magica', { rawText });
+      const res = await callArmAgent('captura_magica', {
+        rawText,
+        imageBase64: state.magicImageBase64,
+        imageMimeType: state.magicImageMime
+      });
       state.lastMagicResult = res;
 
       preview.classList.remove('hidden');
