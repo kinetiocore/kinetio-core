@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kinetio Core — Autonomous Relationship Management (ARM)</title>
+  <title>Kinetio Core — ARM · CRM · ERP Inteligente</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -16,14 +16,20 @@
     <div class="auth-card">
       <div class="auth-header">
         <div class="brand-badge">
-          <div class="brand-icon">K</div>
-          <div>
+          <div class="kinetio-logo-box" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+              <path d="M9 5H5V27H9" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+              <path d="M23 5H27V27H23" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+              <path d="M12 9V23M12 16L20 9M15.5 13L20.5 23" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div style="text-align:left;">
             <span class="brand-name">Kinetio Core</span>
             <span class="brand-sub">by Kinetio Studio</span>
           </div>
         </div>
-        <h1>Gestión Autónoma de Relaciones</h1>
-        <p>Ingresa a tu espacio de trabajo inteligente</p>
+        <h1>Kinetio ARM / CRM Inteligente</h1>
+        <p>Gestión comercial autónoma y control operativo modular</p>
       </div>
       <div id="authError" class="alert-error hidden"></div>
       <form id="loginForm" class="auth-form">
@@ -45,17 +51,22 @@
 
   <!-- APLICACIÓN PRINCIPAL SPA -->
   <div id="appShell" class="app-layout hidden">
-    <!-- OVERLAY MÓVIL -->
     <div id="sidebarOverlay" class="sidebar-overlay hidden" onclick="toggleMobileSidebar(false)"></div>
 
     <!-- SIDEBAR UNIFICADO -->
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-top">
         <div class="brand-badge">
-          <div class="brand-icon">K</div>
+          <div class="kinetio-logo-box" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+              <path d="M9 5H5V27H9" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+              <path d="M23 5H27V27H23" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+              <path d="M12 9V23M12 16L20 9M15.5 13L20.5 23" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
           <div>
             <span class="brand-name">Kinetio Core</span>
-            <span id="workspaceBadge" class="brand-sub">CRM Operativo</span>
+            <span id="workspaceBadge" class="brand-sub">ARM · CRM · ERP</span>
           </div>
         </div>
         <button class="mobile-close-btn" onclick="toggleMobileSidebar(false)">✕</button>
@@ -93,8 +104,8 @@
         <div class="topbar-left">
           <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)">☰</button>
           <div>
-            <h1 id="viewTitle">Panel Principal</h1>
-            <p id="viewSubtitle" class="topbar-sub">Resumen ejecutivo y salud comercial</p>
+            <h1 id="viewTitle">Resumen Ejecutivo</h1>
+            <p id="viewSubtitle" class="topbar-sub">Pulso comercial en tiempo real, cartera activa y prioridades del día</p>
           </div>
         </div>
         <div class="topbar-right">

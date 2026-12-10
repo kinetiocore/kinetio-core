@@ -6,18 +6,20 @@
   --text-primary: #0F172A;
   --text-secondary: #475569;
   --text-muted: #94A3B8;
-  --brand-primary: #1D4ED8;
-  --brand-primary-hover: #1E40AF;
-  --brand-light: #EFF6FF;
-  --brand-accent: #0EA5E9;
+  /* Paleta Oficial Kinetio Core (#6B1FB1 Morado Holding) */
+  --brand-primary: #6B1FB1;
+  --brand-primary-hover: #581794;
+  --brand-light: #F5EEFF;
+  --brand-border: #DFC6FF;
+  --brand-accent: #8B5CF6;
   --success: #16A34A;
   --success-bg: #DCFCE7;
   --warning: #D97706;
   --warning-bg: #FEF3C7;
   --danger: #DC2626;
   --danger-bg: #FEE2E2;
-  --purple: #7C3AED;
-  --purple-bg: #F3E8FF;
+  --info: #0284C7;
+  --info-bg: #E0F2FE;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -44,6 +46,21 @@ body {
   display: none !important;
 }
 
+/* ================= LOGOTIPO OFICIAL [K] ================= */
+.kinetio-logo-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  color: var(--brand-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+
 /* ================= AUTH SCREEN ================= */
 .auth-wrapper {
   min-height: 100vh;
@@ -51,7 +68,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%);
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5EEFF 100%);
 }
 
 .auth-card {
@@ -92,20 +109,6 @@ body {
   gap: 12px;
 }
 
-.brand-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--brand-primary), var(--brand-accent));
-  color: #FFFFFF;
-  font-weight: 800;
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
 .brand-name {
   display: block;
   font-weight: 800;
@@ -117,7 +120,7 @@ body {
 .brand-sub {
   display: block;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--brand-primary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -147,6 +150,8 @@ input[type="password"],
 input[type="number"],
 input[type="date"],
 input[type="datetime-local"],
+input[type="tel"],
+input[type="url"],
 select,
 textarea {
   width: 100%;
@@ -165,7 +170,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+  box-shadow: 0 0 0 3px rgba(107, 31, 177, 0.12);
 }
 
 .alert-error {
@@ -192,7 +197,7 @@ textarea:focus {
 .btn-primary,
 .btn-secondary,
 .btn-danger,
-.btn-ghost {
+.btn-success-soft {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -229,6 +234,15 @@ textarea:focus {
 
 .btn-secondary:hover {
   background: var(--bg-subtle);
+}
+
+.btn-success-soft {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.btn-success-soft:hover {
+  background: #BBF7D0;
 }
 
 .btn-danger {
@@ -325,7 +339,7 @@ textarea:focus {
 .mode-btn.active {
   background: var(--bg-surface);
   color: var(--brand-primary);
-  border-color: var(--border-color);
+  border-color: var(--brand-border);
   box-shadow: var(--shadow-sm);
 }
 
@@ -488,8 +502,8 @@ textarea:focus {
 }
 
 .mode-pill.holding {
-  background: var(--purple-bg);
-  color: var(--purple);
+  background: #FEF3C7;
+  color: #B45309;
 }
 
 .user-chip {
@@ -534,7 +548,7 @@ textarea:focus {
 
 .view-container {
   padding: 28px;
-  max-width: 1400px;
+  max-width: 1440px;
   width: 100%;
   margin: 0 auto;
 }
@@ -644,7 +658,7 @@ tr:last-child td {
 }
 
 tr:hover td {
-  background: #F8FAFC;
+  background: #FAFAFA;
 }
 
 .badge {
@@ -659,8 +673,8 @@ tr:hover td {
 .badge-success { background: var(--success-bg); color: var(--success); }
 .badge-warning { background: var(--warning-bg); color: var(--warning); }
 .badge-danger  { background: var(--danger-bg); color: var(--danger); }
-.badge-info    { background: var(--brand-light); color: var(--brand-primary); }
-.badge-purple  { background: var(--purple-bg); color: var(--purple); }
+.badge-info    { background: var(--info-bg); color: var(--info); }
+.badge-purple  { background: var(--brand-light); color: var(--brand-primary); }
 .badge-neutral { background: var(--bg-subtle); color: var(--text-secondary); }
 
 /* ================= MODULES GRID ================= */
@@ -684,14 +698,7 @@ tr:hover td {
 
 .module-card.enabled {
   border-color: var(--brand-primary);
-  background: #F8FAFF;
-}
-
-.module-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
+  background: #FAF5FF;
 }
 
 .module-title {
@@ -705,19 +712,26 @@ tr:hover td {
   color: var(--text-secondary);
 }
 
-/* ================= KANBAN PREVIEW ================= */
+/* ================= KANBAN DRAG & DROP ================= */
 .kanban-wrapper {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 14px;
   align-items: start;
 }
 
 .kanban-col {
   background: var(--bg-subtle);
-  border: 1px solid var(--border-color);
+  border: 2px solid transparent;
   border-radius: var(--radius-md);
   padding: 12px;
+  min-height: 360px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.kanban-col.drag-over {
+  border-color: var(--brand-primary);
+  background: var(--brand-light);
 }
 
 .kanban-col-head {
@@ -726,17 +740,71 @@ tr:hover td {
   align-items: center;
   font-size: 13px;
   font-weight: 700;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
   padding: 0 4px;
+}
+
+.kanban-col-sum {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 10px;
 }
 
 .kanban-item {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
+  border-left: 4px solid var(--brand-primary);
   border-radius: var(--radius-sm);
   padding: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   box-shadow: var(--shadow-sm);
+  cursor: grab;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.kanban-item:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.kanban-item.dragging {
+  opacity: 0.45;
+}
+
+/* ================= FICHA 360 LAYOUT ================= */
+.ficha-grid {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.timeline-item {
+  border-left: 3px solid var(--brand-primary);
+  padding: 12px 16px;
+  background: var(--bg-page);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  margin-bottom: 12px;
+}
+
+.timeline-item.tarea {
+  border-left-color: var(--warning);
+}
+
+.timeline-item.completada {
+  border-left-color: var(--success);
+  opacity: 0.85;
+}
+
+.contact-card-mini {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  margin-bottom: 10px;
+  background: var(--bg-page);
 }
 
 /* ================= MODAL & TOAST ================= */
@@ -755,7 +823,7 @@ tr:hover td {
   background: var(--bg-surface);
   border-radius: var(--radius-lg);
   width: 100%;
-  max-width: 520px;
+  max-width: 540px;
   max-height: 90vh;
   overflow-y: auto;
   box-shadow: var(--shadow-lg);
@@ -841,6 +909,12 @@ tr:hover td {
 }
 
 /* ================= RESPONSIVE ================= */
+@media (max-width: 960px) {
+  .ficha-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .sidebar {
     transform: translateX(-100%);
