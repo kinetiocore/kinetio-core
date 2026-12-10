@@ -29,11 +29,11 @@
     magicImageMime: null
   };
 
-  const PLAN_PRICES = { basico: 79, pro: 149, enterprise: 299 };
+  const PLAN_PRICES = { basico: 79, pro: 139, enterprise: 299 };
   const PLAN_LABELS = {
-    basico: 'Start (S/ 79 · $22)',
-    pro: 'Pro (S/ 149 · $42)',
-    enterprise: 'Business (S/ 299 · $85)'
+    basico: 'Start (S/ 79 · $23)',
+    pro: 'Pro (S/ 139 · $40)',
+    enterprise: 'Business (S/ 299 · $86)'
   };
 
   const PIPELINE_STAGES = [
@@ -239,6 +239,7 @@
         { id: 'agentes_ia', icon: '✨', label: 'Agentes ARM (IA)' },
         { id: 'clientes', icon: '👥', label: 'Clientes & Prospectos' },
         { id: 'pipeline', icon: '🎯', label: 'Pipeline Kanban' },
+        { id: 'cotizador', icon: '📄', label: 'Propuestas & Cotizador' },
         { id: 'calendario', icon: '📅', label: 'Calendario Equipo' },
         { id: 'tareas', icon: '✅', label: 'Tareas & Seguimientos' },
         { section: 'ADMINISTRACIÓN' },
@@ -277,6 +278,7 @@
       else if (route === 'clientes') await renderOperativoClientes();
       else if (route === 'ficha') await renderOperativoFicha360(state.selectedCompanyId);
       else if (route === 'pipeline') await renderOperativoPipeline();
+      else if (route === 'cotizador') await renderOperativoCotizador(paramId);
       else if (route === 'calendario') await renderOperativoCalendario();
       else if (route === 'tareas') await renderOperativoTareas();
       else if (route === 'agentes_ia') await renderOperativoAgentesIA();
@@ -421,8 +423,8 @@
             <label>Plan Comercial</label>
             <select id="newTenantPlan">
               <option value="basico">Plan Start — S/ 79 ($22) · 3 usuarios</option>
-              <option value="pro" selected>Plan Pro — S/ 149 ($42) · 10 usuarios</option>
-              <option value="enterprise">Plan Business — S/ 299 ($85) · Ilimitado</option>
+              <option value="pro" selected>Plan Pro — S/ 139 ($40) · 10 usuarios</option>
+              <option value="enterprise">Plan Business — S/ 299 ($86) · Ilimitado</option>
             </select>
           </div>
           <div class="field-group">
@@ -494,8 +496,8 @@
             <label>Plan Comercial</label>
             <select id="editTenantPlan">
               <option value="basico" ${t.plan === 'basico' ? 'selected' : ''}>Plan Start (S/ 79 · $22)</option>
-              <option value="pro" ${t.plan === 'pro' ? 'selected' : ''}>Plan Pro (S/ 149 · $42)</option>
-              <option value="enterprise" ${t.plan === 'enterprise' ? 'selected' : ''}>Plan Business (S/ 299 · $85)</option>
+              <option value="pro" ${t.plan === 'pro' ? 'selected' : ''}>Plan Pro (S/ 139 · $40)</option>
+              <option value="enterprise" ${t.plan === 'enterprise' ? 'selected' : ''}>Plan Business (S/ 299 · $86)</option>
             </select>
           </div>
           <div class="field-group">
@@ -1127,7 +1129,7 @@
           </div>
           <div class="field-group">
             <label>Valor Estimado (S/)</label>
-            <input type="number" id="cliValor" step="0.01" value="149" />
+            <input type="number" id="cliValor" step="0.01" value="139" />
           </div>
         </div>
         <div class="field-group">
@@ -1224,6 +1226,7 @@
         <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">← Volver al Directorio</button>
         <div class="toolbar">
           <button id="btnCopilotoFicha" class="btn-primary btn-sm" onclick="runFichaCopiloto()">✨ Redactar Seguimiento IA</button>
+          <button class="btn-secondary btn-sm" onclick="navigateTo('cotizador', '${company.id}')">📄 Crear Propuesta PDF</button>
           <button class="btn-secondary btn-sm" onclick="openNewEventModal('${escapeHtml(company.nombre_fantasia || company.razon_social)}')">📅 Agendar Reunión</button>
           <button class="btn-secondary btn-sm" onclick="openEditCompanyModal('${company.id}')">✏️ Editar</button>
           <button class="btn-danger btn-sm" onclick="deleteCompany('${company.id}')">Eliminar</button>
@@ -2412,6 +2415,577 @@
       </div>
     `;
   }
+
+  // =========================================================================
+  // HITO 4: MÓDULO ERP — GENERADOR DE PRESENTACIÓN + PROPUESTA EJECUTIVA PDF
+  // =========================================================================
+  async function renderOperativoCotizador(prefillCompanyId = null) {
+    setTopbar(
+      'Propuestas Ejecutivas & Cotizador PDF',
+      'Genera presentaciones corporativas con propuesta económica en Soles o Dólares y cálculo automático de IGV'
+    );
+
+    const tenantId = state.profile?.id_tenant;
+    if (!state.companies.length) {
+      const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId).order('fecha_creacion', { ascending: false });
+      state.companies = companies || [];
+    }
+
+    const selectedComp = prefillCompanyId ? state.companies.find(c => c.id === prefillCompanyId) : (state.companies[0] || null);
+
+    // Inicializar ítems por defecto si no existen
+    if (!state.quoteItems) {
+      state.quoteItems = [
+        {
+          concepto: 'Suscripción Kinetio Core — Plan Pro (Mensual)',
+          descripcion: 'Hasta 10 usuarios · Contactos ilimitados · 4 Agentes ARM IA ilimitados · Calendario Equipo · 25 GB Storage',
+          cantidad: 1,
+          precioPen: 139
+        },
+        {
+          concepto: 'Implementación y Onboarding Guiado',
+          descripcion: 'Configuración de rubro, carga inicial y capacitación rápida de 15 minutos',
+          cantidad: 1,
+          precioPen: 0
+        }
+      ];
+    }
+
+    const defaultClauses = `• Implementación (Setup): Bonificada al 100% (S/ 0) en modalidad autogestionada con Onboarding Guiado.
+• Modalidad de Pago: Suscripción recurrente prepagada dentro de los primeros 5 días calendario de cada ciclo (transferencia bancaria, Yape/Plin empresarial o tarjeta).
+• Revisión Anual de Tarifas: Los precios pactados se mantienen fijos durante el periodo anual contratado. Al cumplirse cada aniversario, Kinetio Studio evaluará criterios operativos de la empresa cliente (usuarios activos, volumen de datos y actualización tecnológica) para validar la renovación o ajuste tarifario, notificando con 30 días de anticipación.
+• Propiedad de Datos y SLA: La base de datos pertenece al 100% al cliente con exportación libre y disponibilidad cloud garantizada del 99.9%.`;
+
+    const container = document.getElementById('viewContainer');
+    container.innerHTML = `
+      <div class="ficha-grid" style="grid-template-columns: 1fr 400px;">
+        <!-- PANEL IZQUIERDO: CONFIGURACIÓN DE PROPUESTA -->
+        <div>
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>1. Datos del Cliente y Formato de Documento</h2>
+            </div>
+            <div class="panel-body form-grid">
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label>Seleccionar Cliente Registrado</label>
+                  <select id="qtClientSelect" onchange="onQuoteClientChange(this.value)">
+                    <option value="">-- Personalizado / Nuevo --</option>
+                    ${state.companies.map(c => `<option value="${c.id}" ${selectedComp && selectedComp.id === c.id ? 'selected' : ''}>${escapeHtml(c.nombre_fantasia || c.razon_social)} (${escapeHtml(c.ruc_dni || 'S/D')})</option>`).join('')}
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>Formato del Documento</label>
+                  <select id="qtDocType">
+                    <option value="dosier">📑 Dosier Ejecutivo (Presentación + Planes + Propuesta)</option>
+                    <option value="cotizacion">📄 Cotización Comercial Directa (1 Página)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label>Razón Social / Cliente *</label>
+                  <input type="text" id="qtClientName" value="${escapeHtml(selectedComp ? (selectedComp.razon_social || selectedComp.nombre_fantasia) : '')}" placeholder="Ej. Inversiones Lima SAC" />
+                </div>
+                <div class="field-group">
+                  <label>RUC / DNI</label>
+                  <input type="text" id="qtClientRuc" value="${escapeHtml(selectedComp?.ruc_dni || '')}" placeholder="Ej. 20601234567" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label>Atención a (Contacto)</label>
+                  <input type="text" id="qtContactName" placeholder="Ej. Gerencia General / Comercial" />
+                </div>
+                <div class="field-group">
+                  <label>Validez de la Propuesta</label>
+                  <select id="qtValidity">
+                    <option value="7 días calendario">7 días calendario</option>
+                    <option value="15 días calendario" selected>15 días calendario</option>
+                    <option value="30 días calendario">30 días calendario</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>2. Ítems de la Propuesta Económica</h2>
+              <div class="toolbar">
+                <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('start')">+ Plan Start (S/ 79)</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('pro')">+ Plan Pro (S/ 139)</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('business')">+ Business (S/ 299)</button>
+                <button type="button" class="btn-primary btn-sm" onclick="addQuoteBlankItem()">+ Ítem Libre</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="quoteItemsList" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>3. Alcances, Condiciones y Revisión Anual</h2>
+            </div>
+            <div class="panel-body">
+              <textarea id="qtClauses" rows="5">${defaultClauses}</textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL DERECHO: MONEDA, IGV Y VISTA PREVIA / DESCARGA PDF -->
+        <div>
+          <div class="panel-card" style="position:sticky; top:92px;">
+            <div class="panel-header">
+              <h2>Moneda, Impuestos y Resumen</h2>
+            </div>
+            <div class="panel-body form-grid">
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label>Moneda de Emisión</label>
+                  <select id="qtCurrency" onchange="recalcQuoteSummary()">
+                    <option value="PEN" selected>Soles (S/ PEN)</option>
+                    <option value="USD">Dólares ($ USD Ref.)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>T.C. Referencial (A favor)</label>
+                  <input type="number" id="qtExchangeRate" step="0.05" value="3.50" onchange="recalcQuoteSummary()" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label>Tratamiento de IGV (18%)</label>
+                <select id="qtIgvMode" onchange="recalcQuoteSummary()">
+                  <option value="mas_igv" selected>Más IGV (+18%)</option>
+                  <option value="incluido">IGV Incluido (18%)</option>
+                  <option value="exonerado">Exonerado / Sin IGV (0%)</option>
+                </select>
+              </div>
+
+              <div id="quoteTotalsBox" style="background:var(--bg-subtle); border-radius:10px; padding:16px; margin-top:6px; display:flex; flex-direction:column; gap:8px; font-size:14px;"></div>
+
+              <button type="button" class="btn-primary btn-full" style="margin-top:8px; padding:14px;" onclick="generateExecutiveProposalPDF()">
+                🖨️ Generar Presentación + Propuesta PDF
+              </button>
+              <p style="font-size:11px; color:var(--text-muted); text-align:center;">
+                Se abrirá el documento corporativo listo para guardar como PDF o imprimir con 1 clic.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    renderQuoteItemsEditor();
+    recalcQuoteSummary();
+  }
+
+  window.onQuoteClientChange = function (companyId) {
+    const c = state.companies.find(x => x.id === companyId);
+    document.getElementById('qtClientName').value = c ? (c.razon_social || c.nombre_fantasia) : '';
+    document.getElementById('qtClientRuc').value = c?.ruc_dni || '';
+  };
+
+  window.addQuotePreset = function (tier) {
+    const presets = {
+      start: {
+        concepto: 'Suscripción Kinetio Core — Plan Start (Mensual)',
+        descripcion: 'Hasta 3 usuarios · 1,000 contactos · Pipeline Kanban · Calendario Equipo · Agente 1 IA (50 capturas/mes)',
+        cantidad: 1,
+        precioPen: 79
+      },
+      pro: {
+        concepto: 'Suscripción Kinetio Core — Plan Pro (Mensual)',
+        descripcion: 'Hasta 10 usuarios · Contactos ilimitados · 4 Agentes ARM IA ilimitados · 1 Módulo ERP incluido',
+        cantidad: 1,
+        precioPen: 139
+      },
+      business: {
+        concepto: 'Suscripción Kinetio Core — Plan Business / Enterprise (Mensual)',
+        descripcion: 'Usuarios ilimitados · Todos los módulos ERP activables · API/Webhooks · Soporte VIP prioritario',
+        cantidad: 1,
+        precioPen: 299
+      }
+    };
+    if (presets[tier]) {
+      state.quoteItems.push({ ...presets[tier] });
+      renderQuoteItemsEditor();
+      recalcQuoteSummary();
+    }
+  };
+
+  window.addQuoteBlankItem = function () {
+    state.quoteItems.push({
+      concepto: 'Servicio / Módulo Adicional',
+      descripcion: 'Detalle del alcance o entregable',
+      cantidad: 1,
+      precioPen: 100
+    });
+    renderQuoteItemsEditor();
+    recalcQuoteSummary();
+  };
+
+  window.removeQuoteItem = function (idx) {
+    state.quoteItems.splice(idx, 1);
+    renderQuoteItemsEditor();
+    recalcQuoteSummary();
+  };
+
+  window.updateQuoteItemField = function (idx, field, value) {
+    if (!state.quoteItems[idx]) return;
+    if (field === 'cantidad' || field === 'precioPen') {
+      state.quoteItems[idx][field] = parseFloat(value) || 0;
+    } else {
+      state.quoteItems[idx][field] = value;
+    }
+    recalcQuoteSummary();
+  };
+
+  function renderQuoteItemsEditor() {
+    const listBox = document.getElementById('quoteItemsList');
+    if (!listBox) return;
+    if (!state.quoteItems.length) {
+      listBox.innerHTML = `<div class="empty-box"><p>Agrega al menos un plan o servicio arriba.</p></div>`;
+      return;
+    }
+
+    listBox.innerHTML = state.quoteItems.map((it, idx) => `
+      <div style="border:1px solid var(--border-color); border-radius:10px; padding:14px; background:var(--bg-page);">
+        <div style="display:flex; justify-content:space-between; gap:10px; margin-bottom:8px;">
+          <input type="text" value="${escapeHtml(it.concepto)}" placeholder="Concepto o Plan" oninput="updateQuoteItemField(${idx}, 'concepto', this.value)" style="font-weight:600;" />
+          <button type="button" class="btn-danger btn-sm" onclick="removeQuoteItem(${idx})">×</button>
+        </div>
+        <div style="margin-bottom:8px;">
+          <input type="text" value="${escapeHtml(it.descripcion)}" placeholder="Descripción breve de lo que incluye" oninput="updateQuoteItemField(${idx}, 'descripcion', this.value)" style="font-size:12px;" />
+        </div>
+        <div class="form-row-2">
+          <div class="field-group">
+            <label style="font-size:11px;">Cantidad</label>
+            <input type="number" min="1" value="${it.cantidad}" oninput="updateQuoteItemField(${idx}, 'cantidad', this.value)" />
+          </div>
+          <div class="field-group">
+            <label style="font-size:11px;">Precio Unitario Base (S/ sin decimales)</label>
+            <input type="number" step="1" value="${it.precioPen}" oninput="updateQuoteItemField(${idx}, 'precioPen', this.value)" />
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function computeQuoteNumbers() {
+    const currency = document.getElementById('qtCurrency')?.value || 'PEN';
+    const tc = parseFloat(document.getElementById('qtExchangeRate')?.value) || 3.5;
+    const igvMode = document.getElementById('qtIgvMode')?.value || 'mas_igv';
+
+    // Convertir cada ítem: en PEN entero exacto; en USD redondeado hacia arriba (Math.ceil) siempre a favor
+    const computedItems = state.quoteItems.map(it => {
+      const unitDisplay = currency === 'USD'
+        ? (it.precioPen === 0 ? 0 : Math.ceil(it.precioPen / tc))
+        : Math.round(it.precioPen);
+      const lineTotal = unitDisplay * (it.cantidad || 1);
+      return {
+        ...it,
+        unitDisplay,
+        lineTotal
+      };
+    });
+
+    const rawSum = computedItems.reduce((acc, x) => acc + x.lineTotal, 0);
+    let subtotal = rawSum;
+    let igv = 0;
+    let total = rawSum;
+
+    if (igvMode === 'mas_igv') {
+      subtotal = rawSum;
+      igv = Math.round(subtotal * 0.18 * 100) / 100;
+      total = subtotal + igv;
+    } else if (igvMode === 'incluido') {
+      total = rawSum;
+      subtotal = Math.round((total / 1.18) * 100) / 100;
+      igv = Math.round((total - subtotal) * 100) / 100;
+    } else {
+      subtotal = rawSum;
+      igv = 0;
+      total = rawSum;
+    }
+
+    const symbol = currency === 'USD' ? '$ ' : 'S/ ';
+    return { currency, tc, igvMode, symbol, computedItems, subtotal, igv, total };
+  }
+
+  window.recalcQuoteSummary = function () {
+    const box = document.getElementById('quoteTotalsBox');
+    if (!box) return;
+    const calc = computeQuoteNumbers();
+
+    box.innerHTML = `
+      <div style="display:flex; justify-content:space-between;">
+        <span style="color:var(--text-secondary);">Subtotal / Base Imponible:</span>
+        <strong>${calc.symbol}${calc.subtotal.toFixed(2)}</strong>
+      </div>
+      <div style="display:flex; justify-content:space-between;">
+        <span style="color:var(--text-secondary);">IGV (18%):</span>
+        <strong>${calc.symbol}${calc.igv.toFixed(2)}</strong>
+      </div>
+      <div style="display:flex; justify-content:space-between; padding-top:8px; border-top:1px solid var(--border-color); font-size:17px; color:var(--brand-primary);">
+        <strong>TOTAL PROPUESTA:</strong>
+        <strong>${calc.symbol}${calc.total.toFixed(2)}</strong>
+      </div>
+      ${calc.currency === 'PEN'
+        ? `<div style="font-size:11px; color:var(--text-muted); text-align:right;">Ref. Dólares (T.C. ${calc.tc.toFixed(2)}): $ ${Math.ceil(calc.total / calc.tc)}.00 USD</div>`
+        : `<div style="font-size:11px; color:var(--text-muted); text-align:right;">Tarifa redondeada a favor (T.C. ref. S/ ${calc.tc.toFixed(2)})</div>`
+      }
+    `;
+  };
+
+  window.generateExecutiveProposalPDF = function () {
+    const clientName = (document.getElementById('qtClientName')?.value || 'Cliente Corporativo').trim();
+    const clientRuc = (document.getElementById('qtClientRuc')?.value || '').trim();
+    const contactName = (document.getElementById('qtContactName')?.value || 'Gerencia').trim();
+    const validity = document.getElementById('qtValidity')?.value || '15 días calendario';
+    const docType = document.getElementById('qtDocType')?.value || 'dosier';
+    const clauses = (document.getElementById('qtClauses')?.value || '').trim();
+    const calc = computeQuoteNumbers();
+    const todayFormatted = new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
+    const issuerName = state.tenant?.nombre_empresa || 'Kinetio Studio';
+
+    const presentationPagesHtml = docType === 'dosier' ? `
+      <div class="section">
+        <div class="section-tag">01 · QUIÉNES SOMOS Y QUÉ HACEMOS</div>
+        <h2>Transformamos la gestión comercial en un motor autónomo</h2>
+        <p class="lead">
+          <strong>Kinetio Studio</strong> es un Venture Studio y laboratorio de arquitectura tecnológica con sede en Lima, Perú. Diseñamos software empresarial ágil, de curva de aprendizaje menor a 15 minutos y libre de la sobreingeniería de los sistemas tradicionales.
+        </p>
+        <div class="grid-3">
+          <div class="info-box">
+            <h4>Cero "CRM Cementerio"</h4>
+            <p>Eliminamos formularios interminables. Nuestro motor de Inteligencia Artificial captura datos directamente desde chats de WhatsApp, correos o imágenes.</p>
+          </div>
+          <div class="info-box">
+            <h4>Arquitectura CRM → ERP → ARM</h4>
+            <p>Empieza ordenando tus ventas hoy y activa módulos de inventario, cobranzas o servicios conforme tu empresa escala, sin migrar de sistema.</p>
+          </div>
+          <div class="info-box">
+            <h4>Cobro Justo por Empresa</h4>
+            <p>No castigamos tu crecimiento cobrando por cada usuario individual. Nuestros planes incluyen paquetes amplios de equipo e IA integrada.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-tag">02 · CÓMO FUNCIONA KINETIO CORE ARM</div>
+        <h2>Cuatro pilares operativos conectados en tiempo real</h2>
+        <div class="grid-2">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <h4>Captura Multimodal con IA</h4>
+              <p>Pega un chat o foto de tarjeta; el Agente Capturador extrae empresa, RUC/DNI, contacto y agenda el seguimiento automáticamente.</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <h4>Pipeline Kanban & Ficha 360°</h4>
+              <p>Visualiza cada oportunidad por etapa, centraliza contactos, notas y escribe por WhatsApp en 1 clic con mensajes redactados por IA.</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <h4>Calendario Colaborativo Anti-Cruces</h4>
+              <p>Agenda reuniones Online o Presenciales (con dirección y referencia) detectando automáticamente cruces de horario en tu equipo.</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">4</span>
+            <div>
+              <h4>Guardián Postventa & Upgrade</h4>
+              <p>Monitoreo proactivo de cartera para alertar clientes fríos antes de que se pierdan y detectar oportunidades de ampliación de cuenta.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-tag">03 · MATRIZ DE PLANES Y CAPACIDADES</div>
+        <h2>Soluciones diseñadas para cada etapa de crecimiento</h2>
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>Capacidad / Módulo</th>
+              <th>Plan Start<br><small>S/ 79 · $23/mes</small></th>
+              <th style="background:#F5EEFF; color:#6B1FB1;">Plan Pro (Recomendado)<br><small>S/ 139 · $40/mes</small></th>
+              <th>Plan Business<br><small>S/ 299 · $86/mes</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Usuarios incluidos</td><td>Hasta 3 usuarios</td><td><strong>Hasta 10 usuarios</strong></td><td><strong>Usuarios Ilimitados</strong></td></tr>
+            <tr><td>Base de Clientes y Leads</td><td>Hasta 1,000</td><td><strong>Ilimitados</strong></td><td><strong>Ilimitados</strong></td></tr>
+            <tr><td>Pipeline Kanban + Ficha 360° + Calendario Equipo</td><td>Incluido</td><td><strong>Incluido</strong></td><td><strong>Incluido</strong></td></tr>
+            <tr><td>Agentes ARM con Inteligencia Artificial</td><td>50 capturas/mes</td><td><strong>4 Agentes Ilimitados</strong></td><td><strong>4 Agentes Ilimitados + API</strong></td></tr>
+            <tr><td>Módulos ERP Plug & Play (Cotizador PDF, Inventario)</td><td>Opcional</td><td><strong>1 Módulo incluido</strong></td><td><strong>Todos los módulos incluidos</strong></td></tr>
+            <tr><td>Almacenamiento Cloud y Soporte</td><td>5 GB · Email</td><td><strong>25 GB · Prioritario</strong></td><td><strong>100 GB · VIP 24/7</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    ` : '';
+
+    const htmlDoc = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Propuesta Comercial — ${escapeHtml(clientName)} | Kinetio Core</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; color: #0F172A; background: #FFFFFF; line-height: 1.55; padding: 36px 44px; max-width: 960px; margin: 0 auto; }
+    .print-bar { background: #F5EEFF; border: 1px solid #DFC6FF; padding: 12px 18px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
+    .btn-print { background: #6B1FB1; color: #FFF; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 22px; border-bottom: 2px solid #6B1FB1; margin-bottom: 26px; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo-box { width: 48px; height: 48px; border: 2px solid #E2E8F0; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+    .brand h1 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800; color: #0F172A; }
+    .brand span { font-size: 11px; font-weight: 700; color: #6B1FB1; letter-spacing: 0.12em; text-transform: uppercase; }
+    .doc-meta { text-align: right; font-size: 12px; color: #475569; }
+    .doc-meta strong { display: block; font-size: 15px; color: #6B1FB1; margin-bottom: 2px; }
+    .client-banner { background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #6B1FB1; border-radius: 10px; padding: 16px 20px; margin-bottom: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; }
+    .section { margin-bottom: 30px; }
+    .section-tag { font-size: 11px; font-weight: 800; color: #6B1FB1; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+    h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; margin-bottom: 10px; color: #0F172A; }
+    .lead { font-size: 14px; color: #334155; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .info-box { border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px; background: #FFFFFF; }
+    .info-box h4 { font-size: 13px; color: #6B1FB1; margin-bottom: 6px; }
+    .info-box p { font-size: 12px; color: #475569; }
+    .step-card { display: flex; gap: 12px; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px; align-items: flex-start; }
+    .step-num { width: 26px; height: 26px; border-radius: 50%; background: #6B1FB1; color: #FFF; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .step-card h4 { font-size: 13px; margin-bottom: 4px; }
+    .step-card p { font-size: 12px; color: #475569; }
+    .clean-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
+    .clean-table th { background: #F1F5F9; padding: 10px 12px; text-align: left; border-bottom: 2px solid #CBD5E1; font-weight: 700; }
+    .clean-table td { padding: 10px 12px; border-bottom: 1px solid #E2E8F0; vertical-align: top; }
+    .totals-wrap { display: flex; justify-content: flex-end; margin-top: 16px; }
+    .totals-box { width: 320px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px 18px; font-size: 13px; }
+    .totals-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .totals-final { display: flex; justify-content: space-between; padding-top: 8px; border-top: 2px solid #6B1FB1; font-size: 16px; font-weight: 800; color: #6B1FB1; margin-top: 6px; }
+    .clauses-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; font-size: 12px; color: #334155; white-space: pre-line; }
+    .footer { margin-top: 34px; padding-top: 14px; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; font-size: 11px; color: #64748B; }
+    @media print { .print-bar { display: none; } body { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <div class="print-bar">
+    <span style="font-size:13px; font-weight:600; color:#6B1FB1;">Vista previa lista — Haz clic en Imprimir y elige "Guardar como PDF"</span>
+    <button class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+  </div>
+
+  <div class="header">
+    <div class="brand">
+      <div class="logo-box">
+        <svg width="28" height="28" viewBox="0 0 120 120" fill="none">
+          <path d="M52 14H26C19.3726 14 14 19.3726 14 26V94C14 100.627 19.3726 106 26 106H94C100.627 106 106 100.627 106 94V44" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M38 32V88" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round"/>
+          <path d="M40 62L84 26" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round"/>
+          <path d="M52 54L86 88" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Kinetio Core</h1>
+        <span>CRM / ARM / ERP · BY KINETIO STUDIO</span>
+      </div>
+    </div>
+    <div class="doc-meta">
+      <strong>${docType === 'dosier' ? 'PRESENTACIÓN Y PROPUESTA COMERCIAL' : 'PROPUESTA ECONÓMICA'}</strong>
+      <div>Fecha: ${todayFormatted}</div>
+      <div>Validez: ${escapeHtml(validity)}</div>
+    </div>
+  </div>
+
+  <div class="client-banner">
+    <div>
+      <div style="color:#64748B; font-size:11px; text-transform:uppercase; font-weight:700;">Preparado para</div>
+      <strong style="font-size:15px;">${escapeHtml(clientName)}</strong>
+      ${clientRuc ? `<div>RUC / DNI: ${escapeHtml(clientRuc)}</div>` : ''}
+    </div>
+    <div>
+      <div style="color:#64748B; font-size:11px; text-transform:uppercase; font-weight:700;">Atención & Emisor</div>
+      <div>Atención: <strong>${escapeHtml(contactName)}</strong></div>
+      <div>Ejecutivo: ${escapeHtml(state.profile?.nombre_completo || 'Dirección Comercial')} · ${escapeHtml(issuerName)}</div>
+    </div>
+  </div>
+
+  ${presentationPagesHtml}
+
+  <div class="section">
+    <div class="section-tag">${docType === 'dosier' ? '04 · PROPUESTA ECONÓMICA PERSONALIZADA' : 'DETALLE ECONÓMICO'}</div>
+    <h2>Inversión y Alcance Contratado (${calc.currency})</h2>
+    <table class="clean-table">
+      <thead>
+        <tr>
+          <th>Concepto / Servicio</th>
+          <th style="text-align:center;">Cant.</th>
+          <th style="text-align:right;">Valor Unit.</th>
+          <th style="text-align:right;">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${calc.computedItems.map(it => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(it.concepto)}</strong>
+              ${it.descripcion ? `<div style="font-size:11.5px; color:#475569; margin-top:2px;">${escapeHtml(it.descripcion)}</div>` : ''}
+            </td>
+            <td style="text-align:center;">${it.cantidad}</td>
+            <td style="text-align:right;">${calc.symbol}${it.unitDisplay.toFixed(2)}</td>
+            <td style="text-align:right;"><strong>${calc.symbol}${it.lineTotal.toFixed(2)}</strong></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+
+    <div class="totals-wrap">
+      <div class="totals-box">
+        <div class="totals-row"><span>Subtotal:</span><span>${calc.symbol}${calc.subtotal.toFixed(2)}</span></div>
+        <div class="totals-row"><span>IGV (18%):</span><span>${calc.symbol}${calc.igv.toFixed(2)}</span></div>
+        <div class="totals-final"><span>TOTAL A PAGAR:</span><span>${calc.symbol}${calc.total.toFixed(2)}</span></div>
+        <div style="font-size:11px; color:#64748B; margin-top:6px; text-align:right;">
+          ${calc.currency === 'PEN'
+            ? `Referencia en Dólares (T.C. ${calc.tc.toFixed(2)}): $ ${Math.ceil(calc.total / calc.tc)}.00 USD`
+            : `Valores redondeados sin decimales (T.C. ref. S/ ${calc.tc.toFixed(2)})`
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-tag">${docType === 'dosier' ? '05 · ALCANCES, CONDICIONES Y REVISIÓN ANUAL' : 'CONDICIONES COMERCIALES'}</div>
+    <div class="clauses-box">${escapeHtml(clauses)}</div>
+  </div>
+
+  <div class="footer">
+    <span>Kinetio Studio · San Miguel, Lima, Perú · kinetiostudio.com</span>
+    <span>contacto@kinetiostudio.com · Documento generado desde Kinetio Core ARM</span>
+  </div>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.open();
+      win.document.write(htmlDoc);
+      win.document.close();
+    } else {
+      showToast('Permite las ventanas emergentes (pop-ups) en tu navegador para ver el PDF', 'error');
+    }
+  };
+
 
   // ================= UTILIDADES UI =================
   window.toggleMobileSidebar = function (open) {
