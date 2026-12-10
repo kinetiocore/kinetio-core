@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kinetio Core — Autonomous Relationship Management (ARM)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- PANTALLA DE LOGIN -->
+  <div id="authScreen" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-badge">
+          <div class="brand-icon">K</div>
+          <div>
+            <span class="brand-name">Kinetio Core</span>
+            <span class="brand-sub">by Kinetio Studio</span>
+          </div>
+        </div>
+        <h1>Gestión Autónoma de Relaciones</h1>
+        <p>Ingresa a tu espacio de trabajo inteligente</p>
+      </div>
+      <div id="authError" class="alert-error hidden"></div>
+      <form id="loginForm" class="auth-form">
+        <div class="field-group">
+          <label for="loginEmail">Correo electrónico</label>
+          <input type="email" id="loginEmail" required placeholder="nombre@empresa.com" autocomplete="email" />
+        </div>
+        <div class="field-group">
+          <label for="loginPassword">Contraseña</label>
+          <input type="password" id="loginPassword" required placeholder="••••••••" minlength="6" autocomplete="current-password" />
+        </div>
+        <button type="submit" id="btnLogin" class="btn-primary btn-full">Iniciar Sesión</button>
+      </form>
+      <div class="auth-footer">
+        <span>Kinetio Studio · Lima, Perú · CRM → ERP → ARM</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL SPA -->
+  <div id="appShell" class="app-layout hidden">
+    <!-- OVERLAY MÓVIL -->
+    <div id="sidebarOverlay" class="sidebar-overlay hidden" onclick="toggleMobileSidebar(false)"></div>
+
+    <!-- SIDEBAR UNIFICADO -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-badge">
+          <div class="brand-icon">K</div>
+          <div>
+            <span class="brand-name">Kinetio Core</span>
+            <span id="workspaceBadge" class="brand-sub">CRM Operativo</span>
+          </div>
+        </div>
+        <button class="mobile-close-btn" onclick="toggleMobileSidebar(false)">✕</button>
+      </div>
+
+      <!-- SELECTOR DE MODO DUAL (SOLO VISIBLE PARA SUPER ADMIN) -->
+      <div id="dualModeBox" class="dual-mode-box hidden">
+        <div class="dual-mode-label">MODO DE OPERACIÓN</div>
+        <div class="dual-mode-switch">
+          <button id="btnModeOperativo" class="mode-btn active" onclick="switchWorkspaceMode('operativo')">
+            🏢 Mi Empresa CRM
+          </button>
+          <button id="btnModeHolding" class="mode-btn" onclick="switchWorkspaceMode('holding')">
+            🛰️ Torre Holding
+          </button>
+        </div>
+      </div>
+
+      <!-- NAVEGACIÓN DINÁMICA -->
+      <nav id="sidebarNav" class="sidebar-nav"></nav>
+
+      <!-- PIE DE SIDEBAR -->
+      <div class="sidebar-bottom">
+        <div class="tenant-pill">
+          <span class="dot-online"></span>
+          <span id="activeTenantName">Kinetio Studio</span>
+        </div>
+        <button class="btn-logout" onclick="logout()">Cerrar Sesión</button>
+      </div>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)">☰</button>
+          <div>
+            <h1 id="viewTitle">Panel Principal</h1>
+            <p id="viewSubtitle" class="topbar-sub">Resumen ejecutivo y salud comercial</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div id="modeIndicatorPill" class="mode-pill operativo">Modo Operativo</div>
+          <div class="user-chip">
+            <div id="userAvatar" class="avatar-circle">D</div>
+            <div class="user-meta">
+              <span id="userName" class="user-name">Cargando...</span>
+              <span id="userRole" class="user-role">...</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- CONTENEDOR DE VISTAS SPA -->
+      <main id="viewContainer" class="view-container"></main>
+    </div>
+  </div>
+
+  <!-- MODAL GENÉRICO REUTILIZABLE -->
+  <div id="globalModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Título</h3>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST DE NOTIFICACIONES -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
