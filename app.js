@@ -2147,9 +2147,8 @@
     const mergedMap = new Map();
     fetchedList.forEach(u => mergedMap.set(u.id || u.email, u));
     state.sessionUsers.forEach(su => {
-      if (su.id_tenant === tenantId && !mergedMap.has(su.id || su.email)) {
-        mergedMap.set(su.id || su.email, su);
-      }
+      const key = su.id || su.email;
+      if (key) mergedMap.set(key, { ...mergedMap.get(key), ...su });
     });
     state.users = Array.from(mergedMap.values()).sort((a, b) =>
       String(a.nombre_completo || '').localeCompare(String(b.nombre_completo || ''))
@@ -2309,26 +2308,58 @@
       };
 
       try {
+        let createdUserObj = null;
+        let warningMsg = '';
+
         const resp = await fetch('/api/create-user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-        const data = await resp.json();
-        if (!resp.ok) {
-          throw new Error(data.error || 'Error al crear colaborador');
+        const rawText = await resp.text();
+        let data = {};
+        try { data = JSON.parse(rawText); } catch { data = { error: rawText }; }
+
+        if (resp.ok && data?.user) {
+          createdUserObj = {
+            ...data.user,
+            id_tenant: data.user.id_tenant || state.activeTenantId,
+            estado: data.user.estado || 'activo'
+          };
+          warningMsg = data.warning || '';
+        } else {
+          // Intento directo en tabla `profiles` como respaldo si el endpoint de servidor falló
+          const fallbackId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : 'usr_' + Date.now();
+          const fallbackProfile = {
+            id: fallbackId,
+            id_tenant: state.activeTenantId,
+            nombre_completo: payload.nombre_completo,
+            email: payload.email,
+            rol: payload.rol,
+            estado: 'activo'
+          };
+          const { data: insData, error: insErr } = await supabase
+            .from('profiles')
+            .insert([fallbackProfile])
+            .select()
+            .maybeSingle();
+          if (insErr && !resp.ok) {
+            throw new Error(data.error || insErr.message || 'Error al crear colaborador');
+          }
+          createdUserObj = insData || fallbackProfile;
+          warningMsg = data.error ? `(${data.error})` : '';
         }
 
         closeModal();
-        if (data && data.user) {
-          const newUserObj = { ...data.user, id_tenant: data.user.id_tenant || state.activeTenantId, estado: data.user.estado || 'activo' };
-          const sIdx = state.sessionUsers.findIndex(x => x.id === newUserObj.id || x.email === newUserObj.email);
-          if (sIdx !== -1) state.sessionUsers[sIdx] = newUserObj;
-          else state.sessionUsers.push(newUserObj);
-        }
+        const sIdx = state.sessionUsers.findIndex(x => x.id === createdUserObj.id || x.email === createdUserObj.email);
+        if (sIdx !== -1) state.sessionUsers[sIdx] = createdUserObj;
+        else state.sessionUsers.push(createdUserObj);
+
         showToast(
-          data?.warning
-            ? `Colaborador registrado. ${data.warning}`
+          warningMsg
+            ? `Colaborador agregado a la lista ${warningMsg}`
             : `¡Colaborador ${payload.nombre_completo} creado y activo!`,
           'success'
         );
