@@ -2136,21 +2136,29 @@
   };
 
   // =========================================================================
-  // EQUIPO Y MATRIZ GRANULAR DE ROLES
+  // EQUIPO Y MATRIZ GRANULAR DE ROLES (ALTA DE COLABORADORES + ESTADO ACTIVO/INACTIVO)
   // =========================================================================
   async function renderOperativoUsuarios() {
-    setTopbar('Equipo & Matriz Granular de Roles', 'Control de permisos por perfil y protección de datos comerciales');
+    setTopbar('Equipo & Matriz Granular de Roles', 'Alta de colaboradores, asignación de perfiles y control de acceso');
     const tenantId = state.activeTenantId;
-    const { data: users } = await supabase.from('profiles').select('*').eq('id_tenant', tenantId);
+    const { data: users } = await supabase.from('profiles').select('*').eq('id_tenant', tenantId).order('nombre_completo', { ascending: true });
     state.users = users || [];
     const perms = getRolePerms();
+    const limitUsers = state.tenant?.limite_usuarios || 3;
+    const limitLabel = limitUsers >= 999 ? 'Ilimitado' : `${state.users.length} / ${limitUsers} usuarios`;
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <h2>Colaboradores Activos en ${escapeHtml(state.tenant?.nombre_empresa || 'la Empresa')} (${state.users.length})</h2>
-          ${perms.canManageUsers ? `<span class="badge badge-purple">Límite de Plan: ${state.tenant?.limite_usuarios >= 999 ? 'Ilimitado' : (state.tenant?.limite_usuarios || 3) + ' usuarios'}</span>` : ''}
+          <div>
+            <h2>Colaboradores en ${escapeHtml(state.tenant?.nombre_empresa || 'la Empresa')} (${state.users.length})</h2>
+            <span style="font-size:12px; color:var(--text-secondary);">Haz clic en el estado (Activo/Inactivo) para habilitar o pausar el acceso de un miembro.</span>
+          </div>
+          <div class="toolbar">
+            <span class="badge badge-purple">Cupo Plan: ${limitLabel}</span>
+            ${perms.canManageUsers ? `<button type="button" class="btn-primary btn-sm" onclick="openNewUserModal()">+ Agregar Colaborador</button>` : ''}
+          </div>
         </div>
         <div class="table-responsive">
           <table>
@@ -2159,30 +2167,41 @@
                 <th>Colaborador</th>
                 <th>Correo Electrónico</th>
                 <th>Rol Operativo</th>
-                <th>Estado</th>
+                <th>Estado Acceso</th>
               </tr>
             </thead>
             <tbody>
-              ${state.users.map(u => `
-                <tr>
-                  <td>
-                    <div style="display:inline-flex; align-items:center; gap:8px;">
-                      <span class="color-dot-indicator" style="background:${getUserColorScheme(u.id).border};" title="Color en Calendario"></span>
-                      <strong>${escapeHtml(u.nombre_completo || 'Usuario')}</strong>
-                    </div>
-                  </td>
-                  <td>${escapeHtml(u.email)}</td>
-                  <td>
-                    ${perms.canManageUsers && u.rol !== 'super_admin'
-                      ? `<select style="width:auto; padding:5px 10px; font-size:12px;" onchange="changeUserRole('${u.id}', this.value)">
-                          ${ROLE_DEFINITIONS.filter(r => r.code !== 'super_admin').map(r => `<option value="${r.code}" ${u.rol === r.code ? 'selected' : ''}>${r.name}</option>`).join('')}
-                        </select>`
-                      : `<span class="badge badge-purple">${escapeHtml(u.rol)}</span>`
-                    }
-                  </td>
-                  <td><span class="badge badge-success">${escapeHtml(u.estado || 'activo')}</span></td>
-                </tr>
-              `).join('')}
+              ${state.users.map(u => {
+                const isActivo = (u.estado || 'activo') === 'activo';
+                const canToggle = perms.canManageUsers && u.id !== state.user?.id && u.rol !== 'super_admin';
+                return `
+                  <tr>
+                    <td>
+                      <div style="display:inline-flex; align-items:center; gap:8px;">
+                        <span class="color-dot-indicator" style="background:${getUserColorScheme(u.id).border};" title="Color en Calendario"></span>
+                        <strong>${escapeHtml(u.nombre_completo || 'Usuario')}</strong>
+                      </div>
+                    </td>
+                    <td>${escapeHtml(u.email)}</td>
+                    <td>
+                      ${perms.canManageUsers && u.rol !== 'super_admin'
+                        ? `<select style="width:auto; padding:5px 10px; font-size:12px;" onchange="changeUserRole('${u.id}', this.value)">
+                            ${ROLE_DEFINITIONS.filter(r => r.code !== 'super_admin').map(r => `<option value="${r.code}" ${u.rol === r.code ? 'selected' : ''}>${r.name}</option>`).join('')}
+                          </select>`
+                        : `<span class="badge badge-purple">${escapeHtml(u.rol)}</span>`
+                      }
+                    </td>
+                    <td>
+                      ${canToggle
+                        ? `<button type="button" class="badge ${isActivo ? 'badge-success' : 'badge-warning'}" style="border:none; cursor:pointer;" title="Clic para cambiar estado" onclick="toggleUserActiveStatus('${u.id}', '${isActivo ? 'inactivo' : 'activo'}')">
+                            ${isActivo ? '✓ activo' : '⏸ inactivo (Activar)'}
+                          </button>`
+                        : `<span class="badge ${isActivo ? 'badge-success' : 'badge-warning'}">${escapeHtml(u.estado || 'activo')}</span>`
+                      }
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -2219,6 +2238,97 @@
       </div>
     `;
   }
+
+  window.openNewUserModal = function () {
+    const limitUsers = state.tenant?.limite_usuarios || 3;
+    if (limitUsers < 999 && state.users.length >= limitUsers) {
+      showToast(`Tu plan actual permite hasta ${limitUsers} usuarios. Actualiza a Plan Pro o Business para sumar más.`, 'error');
+      return;
+    }
+
+    const body = `
+      <form id="formCreateCollaborator" class="form-grid">
+        <div class="field-group">
+          <label>Nombre Completo *</label>
+          <input type="text" id="newCollabName" required placeholder="Ej. Macarena Valcarce" />
+        </div>
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Correo Electrónico *</label>
+            <input type="email" id="newCollabEmail" required placeholder="macarena@empresa.com" />
+          </div>
+          <div class="field-group">
+            <label>Contraseña Inicial (mín. 6 caracteres) *</label>
+            <input type="text" id="newCollabPass" required minlength="6" value="Kinetio2026*" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Rol Operativo en ${escapeHtml(state.tenant?.nombre_empresa || 'la Empresa')} *</label>
+          <select id="newCollabRole">
+            <option value="vendedor" selected>Vendedor Ejecutivo (Opera sus oportunidades e IA, sin exportación masiva)</option>
+            <option value="coordinador">Coordinador Comercial (Ve todo el equipo, audita Forecast/Churn)</option>
+            <option value="admin">Admin Empresa (Control total de la empresa y usuarios)</option>
+            <option value="postventa">Postventa / Soporte (Clientes Ganados y Guardián Churn)</option>
+            <option value="invitado">Invitado / Solo Lectura (Auditoría sin editar)</option>
+          </select>
+        </div>
+        <div style="background:var(--bg-subtle); padding:10px 12px; border-radius:8px; font-size:12px; color:var(--text-secondary);">
+          🎨 Se le asignará automáticamente un color distinto en el Calendario Colaborativo (editable por el usuario en cualquier momento).
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
+          <button type="submit" id="btnSaveCollab" class="btn-primary">Crear Acceso Ahora</button>
+        </div>
+      </form>
+    `;
+    openModal('Agregar Nuevo Colaborador al Equipo', body);
+
+    document.getElementById('formCreateCollaborator').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveCollab');
+      btn.disabled = true;
+      btn.textContent = 'Creando cuenta...';
+
+      const payload = {
+        nombre_completo: document.getElementById('newCollabName').value.trim(),
+        email: document.getElementById('newCollabEmail').value.trim(),
+        password: document.getElementById('newCollabPass').value,
+        rol: document.getElementById('newCollabRole').value,
+        id_tenant: state.activeTenantId
+      };
+
+      try {
+        const resp = await fetch('/api/create-user', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.error || 'Error al crear colaborador');
+        }
+
+        closeModal();
+        showToast(`¡Colaborador ${payload.nombre_completo} creado y activo!`, 'success');
+        await renderOperativoUsuarios();
+      } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Crear Acceso Ahora';
+      }
+    });
+  };
+
+  window.toggleUserActiveStatus = async function (targetUserId, newStatus) {
+    try {
+      const { error } = await supabase.from('profiles').update({ estado: newStatus }).eq('id', targetUserId);
+      if (error) throw error;
+      showToast(`Estado actualizado a: ${newStatus.toUpperCase()}`, 'success');
+      await renderOperativoUsuarios();
+    } catch (err) {
+      showToast('Error al cambiar estado: ' + err.message, 'error');
+    }
+  };
 
   window.changeUserRole = async function (targetUserId, newRole) {
     try {
@@ -3417,31 +3527,40 @@
   }
 
   async function renderOperativoConfig() {
-    setTopbar('Configuración de Rubro y Módulos ERP', 'Adapta Kinetio Core a tu giro de negocio en segundos');
+    setTopbar('Configuración de Rubro y Módulos ERP', 'Adapta Kinetio Core a tu giro de negocio y activa módulos Plug & Play');
+    const activeRubro = localStorage.getItem(`kinetio_rubro_${state.activeTenantId}`) || 'generico';
+    const perms = getRolePerms();
+
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
           <h2>1. Plantillas de Rubro (Adaptabilidad Instantánea)</h2>
+          <span class="badge badge-purple">Rubro Activo: ${escapeHtml(RUBRO_TEMPLATES[activeRubro]?.nombre || 'Estándar Multi-Rubro')}</span>
         </div>
         <div class="panel-body">
           <div class="modules-grid">
-            ${Object.entries(RUBRO_TEMPLATES).map(([key, tpl]) => `
-              <div class="module-card">
-                <div>
-                  <div class="module-title">${tpl.nombre}</div>
-                  <div class="module-desc">${tpl.desc}</div>
+            ${Object.entries(RUBRO_TEMPLATES).map(([key, tpl]) => {
+              const isSelected = key === activeRubro;
+              return `
+                <div class="module-card ${isSelected ? 'enabled' : ''}">
+                  <div>
+                    <div class="module-title">${tpl.nombre}</div>
+                    <div class="module-desc">${tpl.desc}</div>
+                  </div>
+                  <button type="button" class="${isSelected ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="applyRubroTemplate('${key}')">
+                    ${isSelected ? '✓ Plantilla Activa' : 'Aplicar Plantilla'}
+                  </button>
                 </div>
-                <button class="btn-secondary btn-sm" onclick="showToast('Plantilla ${tpl.nombre} aplicada a tu espacio', 'success')">Aplicar Plantilla</button>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         </div>
       </div>
 
       <div class="panel-card">
         <div class="panel-header">
-          <h2>2. Módulos ERP Plug & Play</h2>
+          <h2>2. Módulos ERP Plug & Play (Escalabilidad Progresiva)</h2>
         </div>
         <div class="panel-body">
           <div class="modules-grid">
@@ -3453,10 +3572,14 @@
                     <div class="module-title">${m.name}</div>
                     <div class="module-desc">${m.desc}</div>
                   </div>
-                  <div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                     <span class="badge ${active ? 'badge-success' : 'badge-neutral'}">
-                      ${active ? 'Activado en tu Plan' : 'Disponible para Upgrade'}
+                      ${active ? 'Activado' : 'Inactivo'}
                     </span>
+                    ${perms.canManageUsers
+                      ? `<button type="button" class="btn-secondary btn-sm" onclick="toggleTenantErpModule('${m.key}', ${!active})">${active ? 'Desactivar' : 'Activar Módulo'}</button>`
+                      : ''
+                    }
                   </div>
                 </div>
               `;
@@ -3466,6 +3589,27 @@
       </div>
     `;
   }
+
+  window.applyRubroTemplate = async function (rubroKey) {
+    localStorage.setItem(`kinetio_rubro_${state.activeTenantId}`, rubroKey);
+    showToast(`Plantilla "${RUBRO_TEMPLATES[rubroKey]?.nombre}" aplicada a tu empresa`, 'success');
+    await renderOperativoConfig();
+  };
+
+  window.toggleTenantErpModule = async function (moduleKey, enableVal) {
+    try {
+      const { error } = await supabase
+        .from('tenant_modules')
+        .upsert({ id_tenant: state.activeTenantId, [moduleKey]: enableVal }, { onConflict: 'id_tenant' });
+      if (error) throw error;
+      if (!state.modules) state.modules = {};
+      state.modules[moduleKey] = enableVal;
+      showToast(enableVal ? 'Módulo ERP activado' : 'Módulo ERP desactivado', 'success');
+      await renderOperativoConfig();
+    } catch (err) {
+      showToast('No se pudo actualizar el módulo: ' + err.message, 'error');
+    }
+  };
 
   // =========================================================================
   // MÓDULO ERP: GENERADOR DE PRESENTACIÓN + PROPUESTA EJECUTIVA PDF
