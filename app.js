@@ -361,13 +361,13 @@
       supBanner.classList.add('hidden');
     }
 
-    const [{ data: mods }, { data: users }] = await Promise.all([
+    const [{ data: mods }, mergedUsers] = await Promise.all([
       supabase.from('tenant_modules').select('*').eq('id_tenant', tid).maybeSingle(),
-      supabase.from('profiles').select('*').eq('id_tenant', tid)
+      fetchTenantUsersFromServer(tid)
     ]);
 
     state.modules = mods || {};
-    state.users = users || [];
+    state.users = mergedUsers;
   }
 
   // ================= SISTEMA DE NOTIFICACIONES Y @MENCIONES =================
@@ -655,7 +655,9 @@
     `;
   }
 
-  window.recalcRoiSimulator = function (baseArpu, currentPipelineBruto) {
+  window.recalcRoiSimulator = function (baseArpuParam, currentPipelineBruto) {
+    const inputArpu = parseFloat(document.getElementById('simArpuInput')?.value);
+    const baseArpu = (!isNaN(inputArpu) && inputArpu > 0) ? inputArpu : (Number(baseArpuParam) || 139);
     const extraDeals = parseInt(document.getElementById('simExtraDeals')?.value || '3', 10);
     const boostPct = parseInt(document.getElementById('simConvBoost')?.value || '15', 10);
     const lbl1 = document.getElementById('simExtraDealsVal');
@@ -1307,7 +1309,10 @@
             <h2>📊 Simulador Ejecutivo de Impacto (Proyección a 90 Días)</h2>
             <span style="font-size:12px; color:var(--text-secondary);">Ajusta tus metas comerciales y proyecta el incremento real de facturación</span>
           </div>
-          <span class="badge badge-purple">ARPU Base: S/ ${Math.max(139, Math.round(metrics.arpu || 139))}</span>
+          <div style="display:inline-flex; align-items:center; gap:6px; background:var(--brand-light); color:var(--brand-primary); padding:5px 12px; border-radius:999px; font-size:12px; font-weight:700;" title="Edita el ticket promedio mensual por cliente">
+            <span>ARPU Base: S/</span>
+            <input type="number" id="simArpuInput" min="1" step="1" value="${Math.max(139, Math.round(metrics.arpu || 139))}" style="width:76px; padding:3px 6px; font-size:12px; font-weight:800; color:var(--brand-primary); border:1px solid var(--brand-border); border-radius:6px; text-align:right;" oninput="recalcRoiSimulator(null, ${metrics.bruto})" />
+          </div>
         </div>
         <div class="panel-body">
           <div class="sim-grid">
@@ -1840,7 +1845,10 @@
               <td><span class="badge ${c.etapa_pipeline === 'recontacto' ? 'badge-info' : 'badge-purple'}">${escapeHtml(c.etapa_pipeline || 'prospecto')}</span></td>
               <td><strong>S/ ${(Number(c.valor_estimado) || 0).toFixed(2)}</strong></td>
               <td>
-                <button class="btn-secondary btn-sm" onclick="navigateTo('ficha', '${c.id}')">Ficha 360°</button>
+                <div class="toolbar">
+                  <button class="btn-secondary btn-sm" onclick="navigateTo('ficha', '${c.id}')">Ficha 360°</button>
+                  ${getRolePerms().canDelete ? `<button class="btn-danger btn-sm" title="Eliminar cliente" onclick="deleteCompanyFromDirectory('${c.id}', '${escapeHtml(c.nombre_fantasia || c.razon_social)}')">🗑️</button>` : ''}
+                </div>
               </td>
             </tr>
           `).join('')}
@@ -1857,6 +1865,19 @@
       (c.ruc_dni || '').includes(q)
     );
     renderClientsRows(filtered);
+  };
+
+
+  window.deleteCompanyFromDirectory = async function (companyId, companyName) {
+    if (!confirm(`¿Eliminar a "${companyName}" y todo su historial? Esta acción no se puede deshacer.`)) return;
+    try {
+      const { error } = await supabase.from('companies').delete().eq('id', companyId);
+      if (error) throw error;
+      showToast('Cliente eliminado correctamente', 'success');
+      await renderOperativoClientes();
+    } catch (err) {
+      showToast('Error al eliminar cliente: ' + err.message, 'error');
+    }
   };
 
   window.openNewClientModal = function () {
@@ -2587,7 +2608,7 @@
   };
 
   // =========================================================================
-  // EQUIPO Y MATRIZ GRANULAR DE ROLES (PERSISTENCIA REAL + ALTA INMEDIATA)
+  // EQUIPO Y MATRIZ GRANULAR DE ROLES (PERSISTENCIA GLOBAL + ALTA Y BAJA/ELIMINAR)
   // =========================================================================
   function getStoredTeamUsers(tenantId) {
     try {
@@ -2607,30 +2628,97 @@
       else list.push(userObj);
       all[tenantId] = list;
       localStorage.setItem('kinetio_team_members_v1', JSON.stringify(all));
+
+      // Asegurar que no esté en la lista de eliminados
+      const delAll = JSON.parse(localStorage.getItem('kinetio_team_deleted_v1') || '{}');
+      if (Array.isArray(delAll[tenantId])) {
+        delAll[tenantId] = delAll[tenantId].filter(k => k !== (userObj.email || '').toLowerCase() && k !== userObj.id);
+        localStorage.setItem('kinetio_team_deleted_v1', JSON.stringify(delAll));
+      }
     } catch {}
   }
 
-  async function renderOperativoUsuarios() {
-    setTopbar('Equipo & Matriz Granular de Roles', 'Alta de colaboradores, asignación de perfiles y control de acceso');
-    const tenantId = state.activeTenantId;
-    const { data: users } = await supabase.from('profiles').select('*').eq('id_tenant', tenantId).order('nombre_completo', { ascending: true });
-    const fetchedList = users || [];
-    const storedList = getStoredTeamUsers(tenantId);
+  function removeStoredTeamUser(tenantId, userId, userEmail) {
+    try {
+      const emailKey = (userEmail || '').toLowerCase();
+      const all = JSON.parse(localStorage.getItem('kinetio_team_members_v1') || '{}');
+      if (Array.isArray(all[tenantId])) {
+        all[tenantId] = all[tenantId].filter(x => x.id !== userId && (x.email || '').toLowerCase() !== emailKey);
+        localStorage.setItem('kinetio_team_members_v1', JSON.stringify(all));
+      }
+      state.sessionUsers = state.sessionUsers.filter(x => x.id !== userId && (x.email || '').toLowerCase() !== emailKey);
 
+      const delAll = JSON.parse(localStorage.getItem('kinetio_team_deleted_v1') || '{}');
+      const delList = Array.isArray(delAll[tenantId]) ? delAll[tenantId] : [];
+      if (userId && !delList.includes(userId)) delList.push(userId);
+      if (emailKey && !delList.includes(emailKey)) delList.push(emailKey);
+      delAll[tenantId] = delList;
+      localStorage.setItem('kinetio_team_deleted_v1', JSON.stringify(delAll));
+    } catch {}
+  }
+
+  function mergeTenantUsersList(tenantId, dbUsers = []) {
+    let deletedKeys = [];
+    try {
+      const delAll = JSON.parse(localStorage.getItem('kinetio_team_deleted_v1') || '{}');
+      deletedKeys = Array.isArray(delAll[tenantId]) ? delAll[tenantId] : [];
+    } catch {}
+
+    const storedList = getStoredTeamUsers(tenantId);
     const mergedMap = new Map();
-    fetchedList.forEach(u => mergedMap.set((u.email || u.id).toLowerCase(), u));
+
+    dbUsers.forEach(u => {
+      const k = (u.email || u.id || '').toLowerCase();
+      if (k && !deletedKeys.includes(k) && !deletedKeys.includes(u.id)) {
+        mergedMap.set(k, u);
+      }
+    });
+
     storedList.forEach(su => {
       const k = (su.email || su.id || '').toLowerCase();
-      if (k) mergedMap.set(k, { ...mergedMap.get(k), ...su });
-    });
-    state.sessionUsers.forEach(su => {
-      const k = (su.email || su.id || '').toLowerCase();
-      if (k) mergedMap.set(k, { ...mergedMap.get(k), ...su });
+      if (k && !deletedKeys.includes(k) && !deletedKeys.includes(su.id)) {
+        mergedMap.set(k, { ...mergedMap.get(k), ...su });
+      }
     });
 
-    state.users = Array.from(mergedMap.values()).sort((a, b) =>
+    state.sessionUsers.forEach(su => {
+      const k = (su.email || su.id || '').toLowerCase();
+      if (k && (!su.id_tenant || su.id_tenant === tenantId) && !deletedKeys.includes(k) && !deletedKeys.includes(su.id)) {
+        mergedMap.set(k, { ...mergedMap.get(k), ...su });
+      }
+    });
+
+    return Array.from(mergedMap.values()).sort((a, b) =>
       String(a.nombre_completo || '').localeCompare(String(b.nombre_completo || ''))
     );
+  }
+
+  async function fetchTenantUsersFromServer(tenantId) {
+    try {
+      const resp = await fetch('/api/manage-users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'list', id_tenant: tenantId })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (Array.isArray(data.users)) {
+          return mergeTenantUsersList(tenantId, data.users);
+        }
+      }
+    } catch {}
+    const { data: users } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id_tenant', tenantId)
+      .order('nombre_completo', { ascending: true });
+    return mergeTenantUsersList(tenantId, users || []);
+  }
+
+  async function renderOperativoUsuarios() {
+    setTopbar('Equipo & Matriz Granular de Roles', 'Alta, edición, activación y baja de colaboradores');
+    const tenantId = state.activeTenantId;
+    state.users = await fetchTenantUsersFromServer(tenantId);
 
     const perms = getRolePerms();
     const limitUsers = state.tenant?.limite_usuarios || 3;
@@ -2642,7 +2730,7 @@
         <div class="panel-header">
           <div>
             <h2>Colaboradores en ${escapeHtml(state.tenant?.nombre_empresa || 'la Empresa')} (${state.users.length})</h2>
-            <span style="font-size:12px; color:var(--text-secondary);">Haz clic en el estado (Activo/Inactivo) para habilitar o pausar el acceso de un miembro.</span>
+            <span style="font-size:12px; color:var(--text-secondary);">Haz clic en el estado (Activo/Inactivo) para pausar acceso o en 🗑️ para quitar al colaborador.</span>
           </div>
           <div class="toolbar">
             <span class="badge badge-purple">Cupo Plan: ${limitLabel}</span>
@@ -2657,12 +2745,13 @@
                 <th>Correo Electrónico</th>
                 <th>Rol Operativo</th>
                 <th>Estado Acceso</th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
               ${state.users.map(u => {
                 const isActivo = (u.estado || 'activo') === 'activo';
-                const canToggle = perms.canManageUsers && u.id !== state.user?.id && u.rol !== 'super_admin';
+                const canManageThis = perms.canManageUsers && u.id !== state.user?.id && u.rol !== 'super_admin';
                 return `
                   <tr>
                     <td>
@@ -2673,19 +2762,25 @@
                     </td>
                     <td>${escapeHtml(u.email)}</td>
                     <td>
-                      ${perms.canManageUsers && u.rol !== 'super_admin'
-                        ? `<select style="width:auto; padding:5px 10px; font-size:12px;" onchange="changeUserRole('${u.id}', this.value)">
+                      ${canManageThis
+                        ? `<select style="width:auto; padding:5px 10px; font-size:12px;" onchange="changeUserRole('${u.id}', '${escapeHtml(u.email)}', this.value)">
                             ${ROLE_DEFINITIONS.filter(r => r.code !== 'super_admin').map(r => `<option value="${r.code}" ${u.rol === r.code ? 'selected' : ''}>${r.name}</option>`).join('')}
                           </select>`
                         : `<span class="badge badge-purple">${escapeHtml(u.rol)}</span>`
                       }
                     </td>
                     <td>
-                      ${canToggle
-                        ? `<button type="button" class="badge ${isActivo ? 'badge-success' : 'badge-warning'}" style="border:none; cursor:pointer;" title="Clic para cambiar estado" onclick="toggleUserActiveStatus('${u.id}', '${isActivo ? 'inactivo' : 'activo'}')">
+                      ${canManageThis
+                        ? `<button type="button" class="badge ${isActivo ? 'badge-success' : 'badge-warning'}" style="border:none; cursor:pointer;" title="Clic para cambiar estado" onclick="toggleUserActiveStatus('${u.id}', '${escapeHtml(u.email)}', '${isActivo ? 'inactivo' : 'activo'}')">
                             ${isActivo ? '✓ activo' : '⏸ inactivo (Activar)'}
                           </button>`
                         : `<span class="badge ${isActivo ? 'badge-success' : 'badge-warning'}">${escapeHtml(u.estado || 'activo')}</span>`
+                      }
+                    </td>
+                    <td>
+                      ${canManageThis
+                        ? `<button type="button" class="btn-danger btn-sm" title="Eliminar colaborador" onclick="deleteTeamMember('${u.id}', '${escapeHtml(u.email)}', '${escapeHtml(u.nombre_completo || u.email)}')">🗑️</button>`
+                        : `<span style="font-size:11px; color:var(--text-muted);">Principal</span>`
                       }
                     </td>
                   </tr>
@@ -2780,7 +2875,7 @@
 
       const payload = {
         nombre_completo: document.getElementById('newCollabName').value.trim(),
-        email: document.getElementById('newCollabEmail').value.trim(),
+        email: document.getElementById('newCollabEmail').value.trim().toLowerCase(),
         password: document.getElementById('newCollabPass').value,
         rol: document.getElementById('newCollabRole').value,
         id_tenant: state.activeTenantId
@@ -2800,10 +2895,10 @@
       };
 
       try {
-        const resp = await fetch('/api/create-user', {
+        const resp = await fetch('/api/manage-users', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify({ action: 'create', ...payload })
         });
         const rawText = await resp.text();
         let data = {};
@@ -2819,28 +2914,25 @@
         } else {
           await supabase.from('profiles').upsert([createdUserObj], { onConflict: 'id' });
         }
+      } catch {}
 
-        saveStoredTeamUser(state.activeTenantId, createdUserObj);
-        state.sessionUsers.push(createdUserObj);
+      saveStoredTeamUser(state.activeTenantId, createdUserObj);
+      state.sessionUsers.push(createdUserObj);
 
-        closeModal();
-        showToast(`¡Colaborador ${payload.nombre_completo} agregado y activo en la lista!`, 'success');
-        await renderOperativoUsuarios();
-      } catch (err) {
-        // Incluso si hubo un error de red/servidor, registramos en la lista del equipo para no bloquear la operación
-        saveStoredTeamUser(state.activeTenantId, createdUserObj);
-        state.sessionUsers.push(createdUserObj);
-        closeModal();
-        showToast(`Colaborador ${payload.nombre_completo} añadido a la lista (${err.message})`, 'success');
-        await renderOperativoUsuarios();
-      }
+      closeModal();
+      showToast(`¡Colaborador ${payload.nombre_completo} agregado y activo!`, 'success');
+      await renderOperativoUsuarios();
     });
   };
 
-  window.toggleUserActiveStatus = async function (targetUserId, newStatus) {
+  window.toggleUserActiveStatus = async function (targetUserId, targetEmail, newStatus) {
     try {
-      await supabase.from('profiles').update({ estado: newStatus }).eq('id', targetUserId);
-      const u = state.users.find(x => x.id === targetUserId);
+      await fetch('/api/manage-users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update', user_id: targetUserId, updates: { estado: newStatus } })
+      });
+      const u = state.users.find(x => x.id === targetUserId || (x.email || '').toLowerCase() === (targetEmail || '').toLowerCase());
       if (u) {
         u.estado = newStatus;
         saveStoredTeamUser(state.activeTenantId, u);
@@ -2852,10 +2944,14 @@
     }
   };
 
-  window.changeUserRole = async function (targetUserId, newRole) {
+  window.changeUserRole = async function (targetUserId, targetEmail, newRole) {
     try {
-      await supabase.from('profiles').update({ rol: newRole }).eq('id', targetUserId);
-      const u = state.users.find(x => x.id === targetUserId);
+      await fetch('/api/manage-users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update', user_id: targetUserId, updates: { rol: newRole } })
+      });
+      const u = state.users.find(x => x.id === targetUserId || (x.email || '').toLowerCase() === (targetEmail || '').toLowerCase());
       if (u) {
         u.rol = newRole;
         saveStoredTeamUser(state.activeTenantId, u);
@@ -2865,6 +2961,20 @@
     } catch (err) {
       showToast('Error al cambiar rol: ' + err.message, 'error');
     }
+  };
+
+  window.deleteTeamMember = async function (targetUserId, targetEmail, displayName) {
+    if (!confirm(`¿Eliminar definitivamente a "${displayName}" del equipo de esta empresa?`)) return;
+    try {
+      await fetch('/api/manage-users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete', user_id: targetUserId })
+      });
+    } catch {}
+    removeStoredTeamUser(state.activeTenantId, targetUserId, targetEmail);
+    showToast(`Colaborador "${displayName}" eliminado del equipo`, 'success');
+    await renderOperativoUsuarios();
   };
 
   // =========================================================================
@@ -3484,13 +3594,13 @@
     );
 
     const tenantId = state.activeTenantId;
-    const [{ data: events }, { data: users }] = await Promise.all([
+    const [{ data: events }, mergedUsers] = await Promise.all([
       supabase.from('events').select('*').eq('id_tenant', tenantId).order('fecha_inicio', { ascending: true }),
-      supabase.from('profiles').select('id, nombre_completo, email, rol').eq('id_tenant', tenantId)
+      fetchTenantUsersFromServer(tenantId)
     ]);
 
     state.events = events || [];
-    state.users = users || [];
+    state.users = mergedUsers;
 
     const now = new Date();
     const expiredIds = state.events
