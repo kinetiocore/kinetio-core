@@ -33,7 +33,8 @@
     magicImageBase64: null,
     magicImageMime: null,
     quoteItems: null,
-    currentFichaContext: null
+    currentFichaContext: null,
+    importPreviewRows: []
   };
 
   const PLAN_PRICES = { basico: 79, pro: 139, enterprise: 299 };
@@ -49,6 +50,7 @@
     { id: 'reunion_agendada', label: 'Reunión', color: '#8B5CF6', prob: 0.45 },
     { id: 'cotizacion_enviada', label: 'Cotización', color: '#D97706', prob: 0.65 },
     { id: 'negociacion', label: 'Negociación', color: '#6B1FB1', prob: 0.85 },
+    { id: 'recontacto', label: '⏸️ Recontacto', color: '#0D9488', prob: 0.15 },
     { id: 'ganado', label: 'Ganado', color: '#16A34A', prob: 1.00 },
     { id: 'perdido', label: 'Perdido', color: '#DC2626', prob: 0.00 }
   ];
@@ -434,7 +436,7 @@
         { id: 'pipeline', icon: '🎯', label: 'Pipeline Kanban' },
         { id: 'cotizador', icon: '📄', label: 'Propuestas & Cotizador' },
         { id: 'calendario', icon: '📅', label: 'Calendario Equipo' },
-        { id: 'tareas', icon: '✅', label: 'Tareas & Seguimientos' },
+        { id: 'tareas', icon: '✅', label: 'Tareas & Recontactos' },
         { section: 'ADMINISTRACIÓN' },
         { id: 'usuarios', icon: '🛡️', label: 'Equipo & Matriz Roles' },
         { id: 'configuracion', icon: '⚙️', label: 'Rubro & Módulos ERP' }
@@ -761,12 +763,15 @@
     const valorGanado = ganados.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
     const arpu = ganados.length > 0 ? (valorGanado / ganados.length) : 0;
 
+    // Excluir 'ganado', 'perdido' y 'recontacto' (pausa programada) de las alertas rojas de trato estancado
     const estancados = companiesList.filter(c => {
-      if (c.etapa_pipeline === 'ganado' || c.etapa_pipeline === 'perdido') return false;
+      if (c.etapa_pipeline === 'ganado' || c.etapa_pipeline === 'perdido' || c.etapa_pipeline === 'recontacto') return false;
       return getDaysInactive(c) >= 5;
     });
 
-    return { bruto, forecastPonderado, ganados, valorGanado, arpu, estancados };
+    const enRecontacto = companiesList.filter(c => c.etapa_pipeline === 'recontacto');
+
+    return { bruto, forecastPonderado, ganados, valorGanado, arpu, estancados, enRecontacto };
   }
 
   function filterCompaniesByRole(list) {
@@ -778,12 +783,107 @@
   }
 
   // =========================================================================
-  // MODO 2: CRM OPERATIVO — RESUMEN EJECUTIVO, FORECAST, ARPU & RIESGO CHURN
+  // PROGRAMADOR DE RECONTACTO (ETAPA EN PAUSA CON FECHA FUTURA Y CONTEXTO)
+  // =========================================================================
+  window.openRecontactoModal = function (companyId, companyName, originView = 'ficha') {
+    const d30 = new Date();
+    d30.setDate(d30.getDate() + 30);
+    const defaultDateStr = d30.toISOString().slice(0, 10) + 'T10:00';
+
+    const body = `
+      <form id="formRecontacto" class="form-grid">
+        <div style="background:#F0FDFA; border:1px solid #99F6E4; color:#0F766E; padding:12px 14px; border-radius:8px; font-size:13px;">
+          ⏸️ <strong>Pausar y Programar Recontacto:</strong> La oportunidad saldrá de las alertas diarias de estancamiento y el sistema te recordará retomar contacto en la fecha elegida con todo su historial previo.
+        </div>
+
+        <div class="field-group">
+          <label>Atajos Rápidos de Fecha</label>
+          <div class="toolbar">
+            <button type="button" class="btn-secondary btn-sm" onclick="setRecontactoDays(15)">+15 días</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="setRecontactoDays(30)">+1 mes</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="setRecontactoDays(90)">+3 meses</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="setRecontactoJan2027()">Ene 2027</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Fecha y Hora para Volver a Contactar *</label>
+          <input type="datetime-local" id="rcFecha" value="${defaultDateStr}" required />
+        </div>
+
+        <div class="field-group">
+          <label>Motivo de Pausa / Qué retomar al llamar *</label>
+          <textarea id="rcMotivo" rows="3" required placeholder="Ej. Cliente interesado en Plan Pro, pero evaluará presupuesto en Enero 2027 tras cierre contable. Retomar propuesta de S/ 139."></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal(); ${originView === 'ficha' ? `renderOperativoFicha360('${companyId}')` : `renderOperativoPipeline()`}">Cancelar</button>
+          <button type="submit" class="btn-primary">⏸️ Programar Recontacto</button>
+        </div>
+      </form>
+    `;
+
+    openModal('Programar Recontacto — ' + companyName, body);
+
+    document.getElementById('formRecontacto').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fechaVal = document.getElementById('rcFecha').value;
+      const motivo = document.getElementById('rcMotivo').value.trim();
+      const targetIso = new Date(fechaVal).toISOString();
+
+      try {
+        const { error: upErr } = await supabase
+          .from('companies')
+          .update({
+            etapa_pipeline: 'recontacto',
+            estado: 'prospecto',
+            fecha_actualizacion: new Date().toISOString()
+          })
+          .eq('id', companyId);
+
+        if (upErr) throw upErr;
+
+        // Registrar tarea futura vinculada + nota en historial
+        await supabase.from('notes').insert([{
+          id_tenant: state.activeTenantId,
+          id_empresa: companyId,
+          contenido: `[RECONTACTO PROGRAMADO] ${motivo}`,
+          tipo: 'tarea',
+          es_tarea: true,
+          fecha_vencimiento: targetIso,
+          estado_tarea: 'pendiente',
+          id_usuario_autor: state.user.id
+        }]);
+
+        closeModal();
+        showToast('Recontacto programado para ' + formatDate(targetIso), 'success');
+        if (originView === 'ficha') await renderOperativoFicha360(companyId);
+        else await renderOperativoPipeline();
+      } catch (err) {
+        showToast('Error al programar recontacto: ' + err.message, 'error');
+      }
+    });
+  };
+
+  window.setRecontactoDays = function (days) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    const inp = document.getElementById('rcFecha');
+    if (inp) inp.value = d.toISOString().slice(0, 10) + 'T10:00';
+  };
+
+  window.setRecontactoJan2027 = function () {
+    const inp = document.getElementById('rcFecha');
+    if (inp) inp.value = '2027-01-15T10:00';
+  };
+
+  // =========================================================================
+  // MODO 2: CRM OPERATIVO — RESUMEN EJECUTIVO, FORECAST, ARPU & RECONTACTOS
   // =========================================================================
   async function renderOperativoDashboard() {
     setTopbar(
       'Resumen Ejecutivo & Forecast — ' + (state.tenant?.nombre_empresa || 'Mi Empresa'),
-      'Proyección ponderada de cierre, ticket promedio (ARPU), tratos estancados y prioridades IA'
+      'Proyección ponderada de cierre, ticket promedio (ARPU), alertas de recontacto y prioridades IA'
     );
 
     const tenantId = state.activeTenantId;
@@ -801,6 +901,9 @@
     const metrics = computeCommercialMetrics(state.companies);
     const perms = getRolePerms();
 
+    // Detectar recontactos pendientes (tareas con [RECONTACTO PROGRAMADO] pendientes)
+    const recontactAlerts = pendingTasks.filter(t => (t.contenido || '').includes('[RECONTACTO PROGRAMADO]'));
+
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
       <div class="kpi-grid">
@@ -815,16 +918,61 @@
           <div class="kpi-foot">${metrics.ganados.length} ganados · ARPU: <strong>S/ ${metrics.arpu.toFixed(0)}</strong></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">ALERTA TRATOS ESTANCADOS (CHURN)</div>
-          <div class="kpi-value" style="color:${metrics.estancados.length > 0 ? 'var(--danger)' : 'var(--text-primary)'};">${metrics.estancados.length}</div>
-          <div class="kpi-foot">Más de 5 días sin actividad registrada</div>
+          <div class="kpi-label">EN RECONTACTO / EN PAUSA</div>
+          <div class="kpi-value" style="color:#0D9488;">${metrics.enRecontacto.length}</div>
+          <div class="kpi-foot">${recontactAlerts.length} recordatorios programados</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">AGENDA & TAREAS ACTIVAS</div>
-          <div class="kpi-value">${state.events.length} · ${pendingTasks.length}</div>
-          <div class="kpi-foot"><span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('calendario')">Reuniones</span> · <span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('tareas')">Tareas</span></div>
+          <div class="kpi-label">ALERTA TRATOS ESTANCADOS</div>
+          <div class="kpi-value" style="color:${metrics.estancados.length > 0 ? 'var(--danger)' : 'var(--text-primary)'};">${metrics.estancados.length}</div>
+          <div class="kpi-foot">Más de 5 días sin actividad activa</div>
         </div>
       </div>
+
+      ${recontactAlerts.length > 0 ? `
+        <div class="panel-card" style="border-color:#99F6E4;">
+          <div class="panel-header" style="background:#F0FDFA;">
+            <h2 style="color:#0F766E;">⏸️ Agenda de Recontactos Programados (${recontactAlerts.length})</h2>
+            <span style="font-size:12px; color:#0F766E;">Prospectos que pidieron retomar contacto en fecha futura</span>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Prospecto / Empresa</th>
+                  <th>Fecha Programada</th>
+                  <th>Contexto / Histórico para retomar</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${recontactAlerts.slice(0, 5).map(rc => {
+                  const comp = state.companies.find(c => c.id === rc.id_empresa);
+                  const isDue = rc.fecha_vencimiento && new Date(rc.fecha_vencimiento) <= new Date(Date.now() + 3 * 86400000);
+                  return `
+                    <tr>
+                      <td>
+                        <strong style="cursor:pointer; color:var(--brand-primary);" onclick="navigateTo('ficha', '${rc.id_empresa}')">
+                          ${escapeHtml(comp ? (comp.nombre_fantasia || comp.razon_social) : 'Cliente')}
+                        </strong>
+                      </td>
+                      <td>
+                        <span class="badge ${isDue ? 'badge-warning' : 'badge-info'}">
+                          ${rc.fecha_vencimiento ? formatDate(rc.fecha_vencimiento) : 'Programado'}
+                        </span>
+                      </td>
+                      <td style="font-size:13px;">${escapeHtml(rc.contenido.replace('[RECONTACTO PROGRAMADO]', '').trim())}</td>
+                      <td>
+                        <button class="btn-primary btn-sm" onclick="navigateTo('ficha', '${rc.id_empresa}')">Abrir Historial y Retomar</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : ''}
 
       <!-- TARJETA RÁPIDA DE AGENTES ARM EN VIVO -->
       <div class="ai-hero-card">
@@ -832,7 +980,7 @@
           <div>
             <span class="ai-badge-live">✨ CEREBRO ARM ACTIVO</span>
             <h2 style="font-size:17px; margin-top:8px;">¿Por dónde empezamos hoy para maximizar tu Forecast?</h2>
-            <p style="font-size:13px; color:var(--text-secondary);">Captura un chat/foto en segundos o pide al Agente 2 tus 3 cierres prioritarios de hoy.</p>
+            <p style="font-size:13px; color:var(--text-secondary);">Captura un chat/foto en segundos o pide al Agente 2 tus 3 cierres y recontactos prioritarios de hoy.</p>
           </div>
           <div class="toolbar">
             ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">⚡ Captura Mágica (Texto/Foto)</button>` : ''}
@@ -864,14 +1012,14 @@
             </thead>
             <tbody>
               ${state.companies.length === 0
-                ? `<tr><td colspan="6" style="text-align:center; padding:28px;">Aún no tienes clientes registrados. Usa <strong>Captura Mágica IA</strong> o haz clic en <strong>+ Nuevo Cliente / Prospecto</strong>.</td></tr>`
+                ? `<tr><td colspan="6" style="text-align:center; padding:28px;">Aún no tienes clientes registrados. Usa <strong>Importar Excel/CSV</strong>, <strong>Captura Mágica IA</strong> o <strong>+ Nuevo Cliente</strong>.</td></tr>`
                 : state.companies.slice(0, 10).map(c => {
                     const stObj = PIPELINE_STAGES.find(x => x.id === c.etapa_pipeline) || PIPELINE_STAGES[0];
                     const compTasks = state.tasks.filter(t => t.id_empresa === c.id);
                     const doneTasks = compTasks.filter(t => t.estado_tarea === 'completada');
                     const pct = compTasks.length > 0 ? Math.round((doneTasks.length / compTasks.length) * 100) : 0;
                     const daysIdle = getDaysInactive(c);
-                    const isStale = c.etapa_pipeline !== 'ganado' && c.etapa_pipeline !== 'perdido' && daysIdle >= 5;
+                    const isStale = c.etapa_pipeline !== 'ganado' && c.etapa_pipeline !== 'perdido' && c.etapa_pipeline !== 'recontacto' && daysIdle >= 5;
 
                     return `
                       <tr>
@@ -880,7 +1028,7 @@
                           <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(c.ruc_dni || 'Sin RUC/DNI')}</div>
                         </td>
                         <td>
-                          <span class="badge badge-purple">${stObj.label} (${Math.round(stObj.prob * 100)}%)</span>
+                          <span class="badge ${c.etapa_pipeline === 'recontacto' ? 'badge-info' : 'badge-purple'}">${stObj.label} (${Math.round(stObj.prob * 100)}%)</span>
                         </td>
                         <td><strong>S/ ${(Number(c.valor_estimado) || 0).toFixed(2)}</strong></td>
                         <td style="min-width:130px;">
@@ -888,9 +1036,11 @@
                           <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
                         </td>
                         <td>
-                          ${isStale
-                            ? `<span class="badge badge-danger">⚠️ ${daysIdle}d sin mov.</span>`
-                            : `<span class="badge badge-success">Activo (${daysIdle}d)</span>`
+                          ${c.etapa_pipeline === 'recontacto'
+                            ? `<span class="badge badge-info">⏸️ En Pausa</span>`
+                            : (isStale
+                              ? `<span class="badge badge-danger">⚠️ ${daysIdle}d sin mov.</span>`
+                              : `<span class="badge badge-success">Activo (${daysIdle}d)</span>`)
                           }
                         </td>
                         <td>
@@ -908,10 +1058,10 @@
   }
 
   // =========================================================================
-  // DIRECTORIO DE CLIENTES (CON PROTECCIÓN ANTI-EXPORTACIÓN PARA VENDEDORES)
+  // DIRECTORIO DE CLIENTES + IMPORTADOR UNIVERSAL DUAL (PLANTILLA + IA)
   // =========================================================================
   async function renderOperativoClientes() {
-    setTopbar('Directorio de Clientes y Prospectos', 'Gestión centralizada con validación anti-duplicados de RUC/DNI y control por rol');
+    setTopbar('Directorio de Clientes y Prospectos', 'Importación masiva inteligente (Plantilla Oficial o cualquier CSV/Excel) y gestión centralizada');
     const tenantId = state.activeTenantId;
     const { data: companies } = await supabase
       .from('companies')
@@ -926,15 +1076,15 @@
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar" style="flex:1;">
-            <input type="text" id="clientSearchInput" placeholder="Buscar por nombre, razón social o RUC/DNI..." style="max-width:340px;" oninput="filterClientsTable()" />
+            <input type="text" id="clientSearchInput" placeholder="Buscar por nombre, razón social o RUC/DNI..." style="max-width:320px;" oninput="filterClientsTable()" />
           </div>
           <div class="toolbar">
+            ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="openUniversalImporterModal()">📥 Importar Excel / CSV</button>` : ''}
             ${perms.canExport
               ? `<button class="btn-secondary btn-sm" onclick="exportClientsCSV()">📤 Exportar CSV</button>`
               : `<span class="badge badge-neutral" title="Solo Admin o Coordinador pueden exportar masivamente">🔒 Exportación protegida</span>`
             }
-            ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">✨ Captura Mágica IA</button>` : ''}
-            ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente / Prospecto</button>` : ''}
+            ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente</button>` : ''}
           </div>
         </div>
         <div id="clientsTableWrapper" class="table-responsive"></div>
@@ -942,6 +1092,283 @@
     `;
     renderClientsRows(state.companies);
   }
+
+  window.openUniversalImporterModal = function () {
+    state.importPreviewRows = [];
+    const body = `
+      <div class="form-grid">
+        <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:10px; padding:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <strong style="font-size:14px;">Opción A: Usar Plantilla Oficial Kinetio Core</strong>
+              <div style="font-size:12px; color:var(--text-secondary);">Descarga nuestro formato de 13 columnas con ejemplos listos para llenar en Excel.</div>
+            </div>
+            <button type="button" class="btn-secondary btn-sm" onclick="downloadOfficialImportTemplate()">📄 Descargar Plantilla CSV</button>
+          </div>
+        </div>
+
+        <div style="border:1.5px dashed var(--brand-primary); background:#FAF5FF; border-radius:10px; padding:16px;">
+          <strong style="font-size:14px; color:var(--brand-primary);">Opción B: Importador Universal Inteligente (Cualquier Formato)</strong>
+          <p style="font-size:12px; color:var(--text-secondary); margin-top:4px; margin-bottom:12px;">
+            Sube tu archivo <strong>.CSV</strong> exportado de HubSpot, Bitrix, Wispro, Real Software o pega directamente filas copiadas desde Excel. La IA ordenará y limpiará las columnas automáticamente.
+          </p>
+          <div class="toolbar" style="margin-bottom:10px;">
+            <input type="file" id="csvUploadFile" accept=".csv,.txt" class="hidden" onchange="handleCsvFileUpload(event)" />
+            <button type="button" class="btn-primary btn-sm" onclick="document.getElementById('csvUploadFile').click()">📂 Seleccionar Archivo CSV</button>
+            <span style="font-size:12px; color:var(--text-muted);">o pega abajo desde Excel</span>
+          </div>
+          <textarea id="rawImportText" rows="3" placeholder="Pega aquí las filas copiadas de Excel o CSV (incluyendo los encabezados de columna)..."></textarea>
+          <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+            <button type="button" id="btnAnalyzeImport" class="btn-primary btn-sm" onclick="analyzeUniversalImportData()">✨ Ordenar y Validar con IA</button>
+          </div>
+        </div>
+
+        <div id="importPreviewContainer" class="hidden"></div>
+      </div>
+    `;
+    openModal('Importador Universal de Clientes (Plantilla o IA)', body);
+  };
+
+  window.downloadOfficialImportTemplate = function () {
+    const headers = [
+      'Razon_Social',
+      'Nombre_Comercial',
+      'RUC_o_DNI',
+      'Rubro_Sector',
+      'Etapa_Comercial',
+      'Valor_Estimado_Soles',
+      'Origen_Lead',
+      'Contacto_Principal_Nombre',
+      'Contacto_Cargo',
+      'Contacto_Telefono_WhatsApp',
+      'Contacto_Email',
+      'Notas_Historicas',
+      'Proxima_Accion_Tarea'
+    ];
+    const row1 = [
+      '"Transportes del Sur SAC"',
+      '"TransSur"',
+      '"20601234567"',
+      '"Logística"',
+      '"cotizacion_enviada"',
+      '299',
+      '"Referido"',
+      '"Carlos Mendoza"',
+      '"Gerente Operaciones"',
+      '"999888777"',
+      '"cmendoza@transsur.pe"',
+      '"Interesado en Plan Business para 15 usuarios"',
+      '"Llamar el viernes para cerrar propuesta"'
+    ].join(',');
+    const row2 = [
+      '"Restaurante Sabor Criollo EIRL"',
+      '"Sabor Criollo"',
+      '"20554433221"',
+      '"Gastronomía"',
+      '"recontacto"',
+      '139',
+      '"QRPido"',
+      '"María Fernanda Torres"',
+      '"Administradora"',
+      '"987654321"',
+      '"administracion@saborcriollo.pe"',
+      '"Pidió volver a contactar en Enero 2027"',
+      '"Retomar contacto en Enero 2027"'
+    ].join(',');
+
+    const csv = '\uFEFF' + [headers.join(','), row1, row2].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Plantilla_Oficial_Kinetio_Core.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Plantilla oficial descargada (13 columnas)', 'success');
+  };
+
+  window.handleCsvFileUpload = function (e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const ta = document.getElementById('rawImportText');
+      if (ta) ta.value = ev.target.result || '';
+      showToast('Archivo cargado. Haz clic en "Ordenar y Validar con IA"', 'success');
+    };
+    reader.readAsText(file, 'UTF-8');
+  };
+
+  function parseTabularLines(raw) {
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length < 2) return [];
+    const sep = lines[0].includes('\t') ? '\t' : (lines[0].includes(';') ? ';' : ',');
+    const parseLine = (line) => {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === sep && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    };
+
+    const headers = parseLine(lines[0]);
+    const rows = [];
+    for (let i = 1; i < Math.min(lines.length, 41); i++) {
+      const vals = parseLine(lines[i]);
+      const obj = {};
+      headers.forEach((h, idx) => {
+        obj[h || `Col_${idx + 1}`] = vals[idx] || '';
+      });
+      rows.push(obj);
+    }
+    return rows;
+  }
+
+  window.analyzeUniversalImportData = async function () {
+    const raw = (document.getElementById('rawImportText')?.value || '').trim();
+    if (!raw) {
+      showToast('Sube un archivo CSV o pega primero las filas de tu Excel', 'error');
+      return;
+    }
+
+    const parsedRows = parseTabularLines(raw);
+    if (parsedRows.length === 0) {
+      showToast('No se detectaron filas válidas (asegúrate de incluir encabezados y al menos 1 fila de datos)', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('btnAnalyzeImport');
+    const previewBox = document.getElementById('importPreviewContainer');
+    btn.disabled = true;
+    btn.textContent = 'Mapeando columnas con IA...';
+
+    try {
+      const res = await callArmAgent('importar_mapeo', { rows: parsedRows });
+      const registros = Array.isArray(res.registros) ? res.registros : [];
+      state.importPreviewRows = registros;
+
+      const existingRucs = new Set(state.companies.map(c => (c.ruc_dni || '').trim()).filter(Boolean));
+
+      previewBox.classList.remove('hidden');
+      previewBox.innerHTML = `
+        <div style="background:var(--success-bg); color:var(--success); padding:10px 14px; border-radius:8px; font-size:12px; font-weight:600; margin-bottom:10px;">
+          ✅ Mapeo completado: ${escapeHtml(res.mapeo_detectado || 'Columnas normalizadas al formato Kinetio Core')} (${registros.length} registros listos)
+        </div>
+        <div class="table-responsive" style="max-height:240px; border:1px solid var(--border-color); border-radius:8px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Empresa / Razón Social</th>
+                <th>RUC / DNI</th>
+                <th>Contacto & Teléfono</th>
+                <th>Etapa</th>
+                <th>Valor (S/)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${registros.map(r => {
+                const isDup = r.ruc_dni && existingRucs.has(String(r.ruc_dni).trim());
+                return `
+                  <tr>
+                    <td>
+                      <strong>${escapeHtml(r.razon_social || 'Sin nombre')}</strong>
+                      ${isDup ? `<span class="badge badge-warning" style="font-size:10px; margin-left:4px;">RUC ya existe</span>` : ''}
+                    </td>
+                    <td>${escapeHtml(r.ruc_dni || '—')}</td>
+                    <td>${escapeHtml(r.contacto_nombre || '—')} ${r.contacto_telefono ? '(' + escapeHtml(r.contacto_telefono) + ')' : ''}</td>
+                    <td><span class="badge badge-purple">${escapeHtml(r.etapa_pipeline || 'prospecto')}</span></td>
+                    <td>S/ ${Number(r.valor_estimado) || 0}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnConfirmBatchImport" class="btn-primary" onclick="executeBatchImportToSupabase()">🚀 Importar ${registros.length} Clientes Ahora</button>
+        </div>
+      `;
+    } catch (err) {
+      showToast('Error al mapear archivo: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Ordenar y Validar con IA';
+    }
+  };
+
+  window.executeBatchImportToSupabase = async function () {
+    if (!state.importPreviewRows.length) return;
+    const btn = document.getElementById('btnConfirmBatchImport');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Importando a base de datos...';
+    }
+
+    let importedCount = 0;
+    for (const r of state.importPreviewRows) {
+      if (!r.razon_social) continue;
+      try {
+        const etapa = PIPELINE_STAGES.some(s => s.id === r.etapa_pipeline) ? r.etapa_pipeline : 'prospecto';
+        const { data: comp, error } = await supabase
+          .from('companies')
+          .insert([{
+            id_tenant: state.activeTenantId,
+            razon_social: String(r.razon_social).trim(),
+            nombre_fantasia: String(r.nombre_fantasia || '').trim(),
+            ruc_dni: String(r.ruc_dni || '').replace(/[^0-9]/g, '') || null,
+            etapa_pipeline: etapa,
+            estado: etapa === 'ganado' ? 'activo' : 'prospecto',
+            valor_estimado: Number(r.valor_estimado) || 0,
+            origen: String(r.origen || 'Importación CSV/IA').trim(),
+            id_usuario_creador: state.user.id
+          }])
+          .select()
+          .single();
+
+        if (!error && comp) {
+          importedCount++;
+          if (r.contacto_nombre || r.contacto_telefono || r.contacto_email) {
+            await supabase.from('contacts').insert([{
+              id_empresa: comp.id,
+              id_tenant: state.activeTenantId,
+              nombre_completo: String(r.contacto_nombre || r.razon_social).trim(),
+              cargo: String(r.contacto_cargo || '').trim(),
+              telefono: String(r.contacto_telefono || '').trim(),
+              email: String(r.contacto_email || '').trim(),
+              es_contacto_principal: true
+            }]);
+          }
+          if (r.nota_inicial) {
+            await supabase.from('notes').insert([{
+              id_tenant: state.activeTenantId,
+              id_empresa: comp.id,
+              contenido: '[Importado] ' + String(r.nota_inicial).trim(),
+              tipo: 'nota',
+              es_tarea: false,
+              id_usuario_autor: state.user.id
+            }]);
+          }
+        }
+      } catch {
+        // continuar con el siguiente registro
+      }
+    }
+
+    closeModal();
+    showToast(`¡Importación exitosa! Se cargaron ${importedCount} clientes`, 'success');
+    await renderOperativoClientes();
+  };
 
   window.exportClientsCSV = function () {
     const perms = getRolePerms();
@@ -975,7 +1402,7 @@
     const wrap = document.getElementById('clientsTableWrapper');
     if (!wrap) return;
     if (!list.length) {
-      wrap.innerHTML = `<div class="empty-box"><h4>Sin registros todavía</h4><p>Agrega tu primer prospecto o pega un chat en Captura Mágica IA.</p></div>`;
+      wrap.innerHTML = `<div class="empty-box"><h4>Sin registros todavía</h4><p>Usa <strong>Importar Excel / CSV</strong> o agrega tu primer prospecto.</p></div>`;
       return;
     }
     wrap.innerHTML = `
@@ -999,7 +1426,7 @@
               </td>
               <td>${escapeHtml(c.ruc_dni || '—')}</td>
               <td><span class="badge ${c.estado === 'activo' ? 'badge-success' : 'badge-warning'}">${escapeHtml(c.estado || 'prospecto')}</span></td>
-              <td><span class="badge badge-purple">${escapeHtml(c.etapa_pipeline || 'prospecto')}</span></td>
+              <td><span class="badge ${c.etapa_pipeline === 'recontacto' ? 'badge-info' : 'badge-purple'}">${escapeHtml(c.etapa_pipeline || 'prospecto')}</span></td>
               <td><strong>S/ ${(Number(c.valor_estimado) || 0).toFixed(2)}</strong></td>
               <td>
                 <button class="btn-secondary btn-sm" onclick="navigateTo('ficha', '${c.id}')">Ficha 360°</button>
@@ -1052,6 +1479,7 @@
               <option value="reunion_agendada">Reunión Agendada (45%)</option>
               <option value="cotizacion_enviada">Cotización Enviada (65%)</option>
               <option value="negociacion">Negociación (85%)</option>
+              <option value="recontacto">⏸️ Recontacto / En Pausa (15%)</option>
               <option value="ganado">Cliente Ganado (100%)</option>
             </select>
           </div>
@@ -1085,7 +1513,6 @@
         return;
       }
 
-      // Validación anti-duplicado de RUC/DNI en la misma empresa
       const dup = state.companies.find(x => (x.ruc_dni || '').trim() === ruc);
       if (dup) {
         showToast(`Ya existe un cliente con el documento ${ruc}: ${dup.razon_social}`, 'error');
@@ -1110,7 +1537,11 @@
         closeModal();
         showToast('Cliente guardado correctamente', 'success');
         if (created) {
-          await navigateTo('ficha', created.id);
+          if (payload.etapa_pipeline === 'recontacto') {
+            openRecontactoModal(created.id, created.nombre_fantasia || created.razon_social, 'ficha');
+          } else {
+            await navigateTo('ficha', created.id);
+          }
         } else {
           await navigateTo(state.activeRoute);
         }
@@ -1121,7 +1552,7 @@
   };
 
   // =========================================================================
-  // FICHA 360° CON @MENCIONES AL EQUIPO + COPILOTO IA + AVANCE PROGRESIVO
+  // FICHA 360° CON @MENCIONES AL EQUIPO + RECONTACTO PROGRAMADO + COPILOTO IA
   // =========================================================================
   async function renderOperativoFicha360(companyId) {
     if (!companyId) {
@@ -1183,7 +1614,9 @@
           <div class="panel-card">
             <div class="panel-header">
               <h2>Datos Comerciales</h2>
-              <span class="badge ${company.estado === 'activo' ? 'badge-success' : 'badge-warning'}">${escapeHtml(company.estado || 'prospecto')}</span>
+              <span class="badge ${company.estado === 'activo' ? 'badge-success' : (company.etapa_pipeline === 'recontacto' ? 'badge-info' : 'badge-warning')}">
+                ${company.etapa_pipeline === 'recontacto' ? 'en pausa' : escapeHtml(company.estado || 'prospecto')}
+              </span>
             </div>
             <div class="panel-body" style="display:flex; flex-direction:column; gap:12px; font-size:14px;">
               <div>
@@ -1209,7 +1642,7 @@
               </div>
               <div>
                 <span style="color:var(--text-secondary); font-size:12px; display:block; margin-bottom:4px;">Etapa del Pipeline</span>
-                <select ${!perms.canEdit ? 'disabled' : ''} onchange="updateCompanyStageInline('${company.id}', this.value)">
+                <select ${!perms.canEdit ? 'disabled' : ''} onchange="updateCompanyStageInline('${company.id}', '${escapeHtml(company.nombre_fantasia || company.razon_social)}', this.value)">
                   ${PIPELINE_STAGES.map(st => `<option value="${st.id}" ${company.etapa_pipeline === st.id ? 'selected' : ''}>${st.label} (${Math.round(st.prob * 100)}%)</option>`).join('')}
                 </select>
               </div>
@@ -1351,10 +1784,8 @@
           const { data: insertedNote, error } = await supabase.from('notes').insert([payload]).select().single();
           if (error) throw error;
 
-          // Actualizar fecha_actualizacion de la empresa para resetear contador de estancamiento
           await supabase.from('companies').update({ fecha_actualizacion: new Date().toISOString() }).eq('id', company.id);
 
-          // Registrar menciones en `note_mentions` si etiquetó a alguien
           if (insertedNote && state.pendingMentionIds.length > 0) {
             const uniqueIds = Array.from(new Set(state.pendingMentionIds));
             const mentionRows = uniqueIds.map(uid => ({
@@ -1374,6 +1805,28 @@
       });
     }
   }
+
+  window.updateCompanyStageInline = async function (companyId, companyName, newStage) {
+    if (newStage === 'recontacto') {
+      openRecontactoModal(companyId, companyName, 'ficha');
+      return;
+    }
+    try {
+      const { error } = await supabase
+        .from('companies')
+        .update({
+          etapa_pipeline: newStage,
+          estado: newStage === 'ganado' ? 'activo' : 'prospecto',
+          fecha_actualizacion: new Date().toISOString()
+        })
+        .eq('id', companyId);
+      if (error) throw error;
+      showToast('Etapa comercial actualizada', 'success');
+      await renderOperativoFicha360(companyId);
+    } catch (err) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
 
   window.handleNoteMentionTyping = function (textarea) {
     const box = document.getElementById('mentionAutocompleteBox');
@@ -1441,10 +1894,10 @@
   }
 
   // =========================================================================
-  // PIPELINE KANBAN CON FORECAST PONDERADO Y ALERTAS DE ESTANCAMIENTO
+  // PIPELINE KANBAN CON FORECAST PONDERADO, RECONTACTO Y ALERTAS DE ESTANCAMIENTO
   // =========================================================================
   async function renderOperativoPipeline() {
-    setTopbar('Pipeline Comercial & Forecast Ponderado', 'Arrastra tarjetas entre etapas · Alertas automáticas en tratos con más de 5 días sin actividad');
+    setTopbar('Pipeline Comercial & Forecast Ponderado', 'Arrastra tarjetas entre etapas · Incluye columna de Recontacto Programado');
     const tenantId = state.activeTenantId;
     const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId);
     state.companies = filterCompaniesByRole(companies || []);
@@ -1485,7 +1938,7 @@
                 ? `<div style="font-size:12px; color:var(--text-muted); padding:16px 4px; text-align:center;">Arrastra aquí</div>`
                 : items.map(c => {
                   const daysIdle = getDaysInactive(c);
-                  const isStale = st.id !== 'ganado' && daysIdle >= 5;
+                  const isStale = st.id !== 'ganado' && st.id !== 'recontacto' && daysIdle >= 5;
                   return `
                     <div class="kanban-item ${isStale ? 'rotting' : ''}" draggable="${perms.canEdit ? 'true' : 'false'}"
                          style="border-left-color:${isStale ? '#DC2626' : st.color};"
@@ -1516,8 +1969,91 @@
     `;
   }
 
+  window.handleKanbanDragStart = function (e, companyId) {
+    state.draggedCompanyId = companyId;
+    e.currentTarget.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  window.handleKanbanDragEnd = function (e) {
+    e.currentTarget.classList.remove('dragging');
+    document.querySelectorAll('.kanban-col').forEach(col => col.classList.remove('drag-over'));
+  };
+
+  window.handleKanbanDragOver = function (e) {
+    e.preventDefault();
+    e.currentTarget.classList.add('drag-over');
+  };
+
+  window.handleKanbanDragLeave = function (e) {
+    e.currentTarget.classList.remove('drag-over');
+  };
+
+  window.handleKanbanDrop = async function (e, targetStage) {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+    const id = state.draggedCompanyId;
+    state.draggedCompanyId = null;
+    if (!id) return;
+
+    if (targetStage === 'recontacto') {
+      const comp = state.companies.find(x => x.id === id);
+      openRecontactoModal(id, comp ? (comp.nombre_fantasia || comp.razon_social) : 'Cliente', 'pipeline');
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('companies')
+        .update({
+          etapa_pipeline: targetStage,
+          estado: targetStage === 'ganado' ? 'activo' : 'prospecto',
+          fecha_actualizacion: new Date().toISOString()
+        })
+        .eq('id', id);
+      if (error) throw error;
+      showToast('Oportunidad actualizada a: ' + targetStage, 'success');
+      await renderOperativoPipeline();
+    } catch (err) {
+      showToast('Error al mover tarjeta: ' + err.message, 'error');
+    }
+  };
+
+  window.advanceStage = async function (companyId, currentStage) {
+    const order = ['prospecto', 'contactado', 'reunion_agendada', 'cotizacion_enviada', 'negociacion', 'ganado'];
+    if (currentStage === 'recontacto') {
+      // Reactivar desde recontacto directo a negociación
+      try {
+        await supabase.from('companies').update({ etapa_pipeline: 'negociacion', fecha_actualizacion: new Date().toISOString() }).eq('id', companyId);
+        showToast('Oportunidad reactivada a Negociación', 'success');
+        await renderOperativoPipeline();
+      } catch (err) {
+        showToast('Error: ' + err.message, 'error');
+      }
+      return;
+    }
+    const idx = order.indexOf(currentStage);
+    if (idx === -1 || idx >= order.length - 1) return;
+    const next = order[idx + 1];
+    try {
+      const { error } = await supabase
+        .from('companies')
+        .update({
+          etapa_pipeline: next,
+          estado: next === 'ganado' ? 'activo' : 'prospecto',
+          fecha_actualizacion: new Date().toISOString()
+        })
+        .eq('id', companyId);
+      if (error) throw error;
+      showToast('Oportunidad movida a: ' + next, 'success');
+      await renderOperativoPipeline();
+    } catch (err) {
+      showToast('Error al mover: ' + err.message, 'error');
+    }
+  };
+
   // =========================================================================
-  // EQUIPO Y MATRIZ GRANULAR DE ROLES (DEL SUPER ADMIN AL INVITADO)
+  // EQUIPO Y MATRIZ GRANULAR DE ROLES
   // =========================================================================
   async function renderOperativoUsuarios() {
     setTopbar('Equipo & Matriz Granular de Roles', 'Control de permisos por perfil y protección de datos comerciales');
@@ -1608,7 +2144,7 @@
   };
 
   // =========================================================================
-  // RESTO DE VISTAS OPERATIVAS (AGENTES IA, COTIZADOR PDF, CALENDARIO, TAREAS, CONFIG)
+  // AGENTES ARM IA (MULTIMODAL TEXTO + IMAGEN + PRIORIZADOR + COPILOTO + GUARDIÁN)
   // =========================================================================
   async function renderOperativoAgentesIA() {
     state.magicImageBase64 = null;
@@ -1665,18 +2201,18 @@
             <button id="btnAgent2" class="btn-primary btn-sm" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Analizar Cartera Hoy</button>
           </div>
           <div class="panel-body">
-            <p style="font-size:13px; color:var(--text-secondary);">Evalúa tus oportunidades activas y tareas pendientes para indicarte las 3 acciones que más dinero te van a cerrar hoy.</p>
+            <p style="font-size:13px; color:var(--text-secondary);">Evalúa tus oportunidades activas, recontactos programados y tareas pendientes para indicarte las 3 acciones que más dinero te van a cerrar hoy.</p>
             <div id="agent2Output" class="ai-output-box hidden"></div>
           </div>
         </div>
 
         <div class="panel-card">
           <div class="panel-header">
-            <h2>🛡️ Agente 4: Guardián Postventa & Upgrade</h2>
-            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Retención y Upsell</button>
+            <h2>🛡️ Agente 4: Guardián Postventa, Churn & Recontactos</h2>
+            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Retención y Reactivación</button>
           </div>
           <div class="panel-body">
-            <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono (Churn) y cuentas listas para subir de plan o adquirir módulos ERP.</p>
+            <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono, cuentas en pausa listas para reactivar y oportunidades de upgrade.</p>
             <div id="agent4Output" class="ai-output-box hidden"></div>
           </div>
         </div>
@@ -1943,7 +2479,7 @@
       showToast('Error Agente 4: ' + err.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Auditar Retención y Upsell';
+      btn.textContent = 'Auditar Retención y Reactivación';
     }
   };
 
@@ -1967,7 +2503,7 @@
           nombre: ctx.contact.nombre_completo,
           cargo: ctx.contact.cargo
         } : null,
-        notes: ctx.notes.slice(0, 5).map(n => n.contenido)
+        notes: ctx.notes.slice(0, 6).map(n => n.contenido)
       });
 
       const waMsg = res.whatsapp_mensaje || '';
@@ -2013,24 +2549,6 @@
       showToast('Texto copiado al portapapeles', 'success');
     } catch {
       showToast('No se pudo copiar automáticamente', 'error');
-    }
-  };
-
-  window.updateCompanyStageInline = async function (companyId, newStage) {
-    try {
-      const { error } = await supabase
-        .from('companies')
-        .update({
-          etapa_pipeline: newStage,
-          estado: newStage === 'ganado' ? 'activo' : 'prospecto',
-          fecha_actualizacion: new Date().toISOString()
-        })
-        .eq('id', companyId);
-      if (error) throw error;
-      showToast('Etapa comercial actualizada', 'success');
-      await renderOperativoFicha360(companyId);
-    } catch (err) {
-      showToast('Error: ' + err.message, 'error');
     }
   };
 
@@ -2186,72 +2704,6 @@
       else await renderOperativoTareas();
     } catch (err) {
       showToast('Error: ' + err.message, 'error');
-    }
-  };
-
-  window.handleKanbanDragStart = function (e, companyId) {
-    state.draggedCompanyId = companyId;
-    e.currentTarget.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-  };
-
-  window.handleKanbanDragEnd = function (e) {
-    e.currentTarget.classList.remove('dragging');
-    document.querySelectorAll('.kanban-col').forEach(col => col.classList.remove('drag-over'));
-  };
-
-  window.handleKanbanDragOver = function (e) {
-    e.preventDefault();
-    e.currentTarget.classList.add('drag-over');
-  };
-
-  window.handleKanbanDragLeave = function (e) {
-    e.currentTarget.classList.remove('drag-over');
-  };
-
-  window.handleKanbanDrop = async function (e, targetStage) {
-    e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
-    const id = state.draggedCompanyId;
-    state.draggedCompanyId = null;
-    if (!id) return;
-
-    try {
-      const { error } = await supabase
-        .from('companies')
-        .update({
-          etapa_pipeline: targetStage,
-          estado: targetStage === 'ganado' ? 'activo' : 'prospecto',
-          fecha_actualizacion: new Date().toISOString()
-        })
-        .eq('id', id);
-      if (error) throw error;
-      showToast('Oportunidad actualizada a: ' + targetStage, 'success');
-      await renderOperativoPipeline();
-    } catch (err) {
-      showToast('Error al mover tarjeta: ' + err.message, 'error');
-    }
-  };
-
-  window.advanceStage = async function (companyId, currentStage) {
-    const order = ['prospecto', 'contactado', 'reunion_agendada', 'cotizacion_enviada', 'negociacion', 'ganado'];
-    const idx = order.indexOf(currentStage);
-    if (idx === -1 || idx >= order.length - 1) return;
-    const next = order[idx + 1];
-    try {
-      const { error } = await supabase
-        .from('companies')
-        .update({
-          etapa_pipeline: next,
-          estado: next === 'ganado' ? 'activo' : 'prospecto',
-          fecha_actualizacion: new Date().toISOString()
-        })
-        .eq('id', companyId);
-      if (error) throw error;
-      showToast('Oportunidad movida a: ' + next, 'success');
-      await renderOperativoPipeline();
-    } catch (err) {
-      showToast('Error al mover: ' + err.message, 'error');
     }
   };
 
@@ -2741,7 +3193,7 @@
   };
 
   async function renderOperativoTareas() {
-    setTopbar('Tareas & Seguimientos Comerciales', 'Pendientes operativos vinculados a cada prospecto y cliente');
+    setTopbar('Tareas & Recontactos Programados', 'Pendientes operativos y alertas de reactivación vinculadas a cada cuenta');
     const tenantId = state.activeTenantId;
     const [{ data: tasks }, { data: companies }] = await Promise.all([
       supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).order('fecha_vencimiento', { ascending: true }),
@@ -2756,7 +3208,7 @@
     container.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <h2>Listado de Tareas (${state.tasks.length})</h2>
+          <h2>Listado de Tareas y Recontactos (${state.tasks.length})</h2>
           <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">Ir a Clientes para crear tarea</button>
         </div>
         <div class="table-responsive">
@@ -2764,7 +3216,7 @@
             <thead>
               <tr>
                 <th>Cliente / Empresa</th>
-                <th>Tarea / Acción</th>
+                <th>Tarea / Motivo Recontacto</th>
                 <th>Vencimiento</th>
                 <th>Estado</th>
                 <th>Acción</th>
