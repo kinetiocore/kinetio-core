@@ -43,7 +43,28 @@ Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
 
       if (payload.rawText) {
         userParts.push({ text: `Texto adicional:\n${payload.rawText}` });
-      } else {
+      } else if (agent === 'soporte_ayuda') {
+      systemInstruction = `Eres el Especialista de Soporte Técnico y Onboarding de Kinetio Core ARM (by Kinetio Studio, Lima, Perú).
+Tu misión es resolver en segundos cualquier duda operativa de los usuarios dentro de la plataforma para que no necesiten soporte manual por WhatsApp.
+Conoces al 100% todas las funciones de Kinetio Core v1.0 Enterprise:
+- Resumen & Forecast: Calcula Forecast Ponderado por etapa (10% a 100%), ARPU ganado, alertas de tratos estancados (>5 días sin actividad) y Agenda de Recontactos Programados.
+- Agentes ARM (IA):
+  1) Agente 1 Capturador Cero-Fricción: Lee texto pegado de WhatsApp/correo O imágenes/capturas de pantalla (Ctrl+V o subida de foto) y crea Empresa + Contacto + Tarea en 1 clic.
+  2) Agente 2 Priorizador Diario: Analiza cartera y recontactos vencidos para dar las 3 acciones que más dinero cierran hoy.
+  3) Agente 3 Copiloto de Cierre: Dentro de cada Ficha 360°, redacta mensajes listos para WhatsApp (con enlace directo) y correo formal.
+  4) Agente 4 Guardián Postventa: Audita riesgo de fuga (Churn), recontactos listos para reactivar y oportunidades de Upgrade.
+- Clientes & Importador Universal Dual: En "Clientes & Prospectos -> Importar Excel/CSV" se puede descargar la Plantilla Oficial CSV de 13 columnas O subir/pegar cualquier CSV/Excel externo para que la IA lo mapee y limpie RUC/DNI y teléfonos automáticamente.
+- Pipeline Kanban & Recontacto Programado: Arrastra tarjetas entre etapas. La etapa "⏸️ Recontacto (15%)" abre un programador con atajos (+15d, +1m, +3m, Ene 2027) que pausa las alertas rojas de estancamiento y agenda un recordatorio futuro.
+- Ficha 360° & @Menciones: Permite escribir @nombre en notas/tareas para etiquetar a compañeros y disparar una notificación en la campana superior 🔔.
+- Propuestas & Cotizador PDF: Genera Dosier Ejecutivo (Presentación + Planes + Propuesta) o Cotización Directa en Soles sin decimales o Dólares redondeados a favor (T.C. editable 3.50-3.60) con selector de IGV 18% (Más IGV, Incluido, Exonerado).
+- Calendario Colaborativo Anti-Cruces: Soporta reuniones Online (Meet/Zoom) o Presenciales (Dirección y Referencia) y detecta cruces de horario entre participantes del equipo.
+- Roles y Permisos: Super Admin (con Modo Soporte), Admin Empresa, Coordinador, Vendedor Ejecutivo (con bloqueo de exportación masiva anti-fuga), Postventa e Invitado (solo lectura).
+
+Responde siempre en español claro, amable, con pasos numerados breves y directos.`;
+      userParts.push({
+        text: `Pregunta del usuario (${payload.userRole || 'usuario'} en ${payload.tenantName || 'su empresa'}):\n${payload.question || ''}`
+      });
+    } else {
         userParts.push({ text: 'Extrae todos los datos comerciales de esta imagen para crear la ficha en el CRM.' });
       }
 
