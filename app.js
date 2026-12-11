@@ -1405,6 +1405,9 @@
         </div>
       </div>
     `;
+    if (typeof window.recalcRoiSimulator === 'function') {
+      window.recalcRoiSimulator(Math.max(139, Math.round(metrics.arpu || 139)), metrics.bruto);
+    }
   }
 
   // =========================================================================
