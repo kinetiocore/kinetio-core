@@ -30,7 +30,7 @@ Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
   "razon_social": "Nombre de empresa o persona",
   "nombre_fantasia": "Nombre comercial corto si existe o vacío",
   "ruc_dni": "Solo números si aparece RUC (11) o DNI (8), sino vacío",
-  "valor_estimado": 149,
+  "valor_estimado": 139,
   "etapa_pipeline": "prospecto",
   "origen": "WhatsApp / Imagen",
   "contacto_nombre": "Nombre de la persona que escribe o figura en la tarjeta",
@@ -58,16 +58,18 @@ Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
       }
     } else if (agent === 'priorizador_diario') {
       systemInstruction = `Eres el Agente 2 (Calificador y Priorizador Comercial) de Kinetio Core ARM.
-Revisa la cartera actual de oportunidades y tareas pendientes de la empresa y entrega un reporte ejecutivo accionable en español con:
-1. Las 3 acciones prioritarias de mayor impacto económico para ejecutar HOY (indicando empresa, monto y por qué priorizarla).
-2. Una alerta rápida de cuello de botella en el embudo.
+Revisa la cartera actual de oportunidades (incluyendo los clientes en etapa 'recontacto' cuyo plazo ya venció o está próximo a vencer) y las tareas pendientes.
+Entrega un reporte ejecutivo accionable en español con:
+1. Las 3 acciones prioritarias de mayor impacto económico para ejecutar HOY (indicando empresa, monto y por qué priorizarla, rescatando cuentas en 'recontacto' si ya toca volver a llamar).
+2. Una alerta rápida de cuello de botella o riesgo en el embudo.
 Sé directo, conciso y orientado a cerrar ventas hoy mismo.`;
-      userPrompt = `Cartera actual:\n${JSON.stringify(payload.companies || [])}\n\nTareas pendientes:\n${JSON.stringify(payload.tasks || [])}`;
-      userParts.push({ text: userPrompt });
+      userParts.push({
+        text: `Fecha actual: ${new Date().toISOString().slice(0, 10)}\nCartera actual:\n${JSON.stringify(payload.companies || [])}\n\nTareas pendientes:\n${JSON.stringify(payload.tasks || [])}`
+      });
     } else if (agent === 'copiloto_cierre') {
       expectJson = true;
       systemInstruction = `Eres el Agente 3 (Copiloto de Cierre Multi-Canal) de Kinetio Core ARM.
-Basado en los datos de la empresa, contacto e historial de notas/interacciones, redacta dos mensajes listos para enviar:
+Basado en los datos de la empresa, contacto e historial de notas/reuniones/propuestas previas (presta especial atención si el cliente estuvo en 'recontacto' para retomar el hilo con naturalidad recordando lo conversado antes), redacta dos mensajes listos para enviar:
 1. Un mensaje corto, natural y persuasivo para WhatsApp (sin formalismos excesivos, orientado a obtener respuesta rápida).
 2. Un correo electrónico profesional y estructurado con asunto y cuerpo.
 Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
@@ -76,15 +78,45 @@ Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
   "email_asunto": "Asunto persuasivo",
   "email_cuerpo": "Cuerpo del correo"
 }`;
-      userParts.push({ text: `Empresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}` });
+      userParts.push({
+        text: `Empresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}`
+      });
     } else if (agent === 'guardian_postventa') {
       systemInstruction = `Eres el Agente 4 (Guardián Postventa, Retención y Upgrade) de Kinetio Core ARM.
-Analiza las empresas registradas (tanto clientes activos como prospectos estancados) y clasifica:
-1. Riesgo de Fuga (Churn): Clientes o tratos sin movimiento reciente que requieren rescate inmediato.
+Analiza las empresas registradas (clientes activos, prospectos estancados y cuentas en 'recontacto' programado) y clasifica:
+1. Riesgo de Fuga (Churn) y Recontactos Listos para Reactivar: Clientes o tratos que requieren atención inmediata o cuyo plazo de pausa ya se cumplió.
 2. Oportunidad de Upgrade / Upsell: Clientes activos o de alto valor listos para ofrecerles un plan superior o módulo ERP adicional.
 3. Guion corto recomendado para abordar cada caso.
 Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
-      userParts.push({ text: `Base de cuentas:\n${JSON.stringify(payload.companies || [])}` });
+      userParts.push({
+        text: `Fecha actual: ${new Date().toISOString().slice(0, 10)}\nBase de cuentas:\n${JSON.stringify(payload.companies || [])}`
+      });
+    } else if (agent === 'importar_mapeo') {
+      expectJson = true;
+      systemInstruction = `Eres el Agente Mapeador ETL de Kinetio Core ARM.
+Recibirás las filas de un archivo CSV o tabla pegada de Excel exportada de cualquier sistema externo (HubSpot, Bitrix, Wispro, Real Software o Excel propio).
+Interpreta automáticamente las columnas sin importar cómo se llamen, limpia los números de teléfono (solo dígitos), extrae RUC (11 dígitos) o DNI (8 dígitos) si existen, normaliza la etapa comercial a una de: ["prospecto", "contactado", "reunion_agendada", "cotizacion_enviada", "negociacion", "recontacto", "ganado"], y devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta:
+{
+  "mapeo_detectado": "Breve resumen de qué columnas detectaste (ej. 'Cliente -> Razón Social, Cel -> Teléfono')",
+  "registros": [
+    {
+      "razon_social": "Nombre empresa o cliente",
+      "nombre_fantasia": "Nombre comercial o vacío",
+      "ruc_dni": "Solo dígitos RUC/DNI o vacío",
+      "etapa_pipeline": "prospecto",
+      "valor_estimado": 139,
+      "origen": "Importación IA",
+      "contacto_nombre": "Nombre del contacto o vacío",
+      "contacto_cargo": "Cargo o vacío",
+      "contacto_telefono": "Teléfono limpio o vacío",
+      "contacto_email": "Correo o vacío",
+      "nota_inicial": "Observaciones o datos adicionales consolidados"
+    }
+  ]
+}`;
+      userParts.push({
+        text: `Filas del archivo a normalizar (máximo 40 filas por lote):\n${JSON.stringify(payload.rows || [])}`
+      });
     } else {
       return res.status(400).json({ error: 'Agente no reconocido' });
     }
@@ -102,7 +134,7 @@ Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
         }
       ],
       generationConfig: {
-        temperature: 0.3,
+        temperature: 0.2,
         ...(expectJson ? { responseMimeType: 'application/json' } : {})
       }
     };
