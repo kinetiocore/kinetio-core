@@ -43,7 +43,26 @@ Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
 
       if (payload.rawText) {
         userParts.push({ text: `Texto adicional:\n${payload.rawText}` });
-      } else {
+      } else if (agent === 'termometro_cierre') {
+      expectJson = true;
+      systemInstruction = `Eres el Especialista del Termómetro de Cierre & Pulso Comercial de Kinetio Core ARM.
+Evalúa la oportunidad comercial (empresa, etapa, valor, contactos e historial de notas/tareas) y devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta:
+{
+  "puntaje": 75,
+  "diagnostico": "Explicación breve en 1-2 líneas del estado real del trato y qué factor define su cierre.",
+  "factor_riesgo": "Principal objeción o vacío detectado (ej. falta contacto decisor, sin seguimiento reciente, etc.)",
+  "siguiente_paso": "Acción concreta recomendada para ejecutar hoy mismo (máximo 120 caracteres)"
+}`;
+      userParts.push({
+        text: `Oportunidad a evaluar:\nEmpresa: ${JSON.stringify(payload.company || {})}\nContactos: ${JSON.stringify(payload.contacts || [])}\nHistorial: ${JSON.stringify(payload.notes || [])}`
+      });
+    } else if (agent === 'oraculo_cartera') {
+      systemInstruction = `Eres el Oráculo de Cartera de Kinetio Core ARM.
+Responde en español claro, ejecutivo y directo a la consulta del usuario basándote exclusivamente en los datos reales de su cartera de clientes, etapas, valores estimados y días sin movimiento. Incluye cifras exactas en Soles y nombres de empresas relevantes.`;
+      userParts.push({
+        text: `Consulta del usuario: ${payload.question || ''}\nFecha actual: ${new Date().toISOString().slice(0, 10)}\nCartera completa:\n${JSON.stringify(payload.companies || [])}`
+      });
+    } else {
         userParts.push({ text: 'Extrae todos los datos comerciales de esta imagen para crear la ficha en el CRM.' });
       }
 
