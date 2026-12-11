@@ -653,7 +653,34 @@
         </div>
       </div>
     `;
+    if (typeof window.recalcRoiSimulator === 'function') {
+      window.recalcRoiSimulator(Math.max(139, Math.round(metrics.arpu || 139)), metrics.bruto);
+    }
   }
+
+  window.recalcRoiSimulator = function (baseArpu, currentPipelineBruto) {
+    const extraDeals = parseInt(document.getElementById('simExtraDeals')?.value || '3', 10);
+    const boostPct = parseInt(document.getElementById('simConvBoost')?.value || '15', 10);
+    const lbl1 = document.getElementById('simExtraDealsVal');
+    const lbl2 = document.getElementById('simConvBoostVal');
+    const box = document.getElementById('simResultBox');
+    if (!box) return;
+    if (lbl1) lbl1.textContent = `+${extraDeals} clientes/mes`;
+    if (lbl2) lbl2.textContent = `+${boostPct}% conversión`;
+
+    const extraMonthly = extraDeals * baseArpu;
+    const pipelineLift = Math.round(currentPipelineBruto * (boostPct / 100));
+    const total90Days = (extraMonthly * 3) + pipelineLift;
+    const usdApprox = Math.ceil(total90Days / 3.5);
+
+    box.innerHTML = `
+      <div style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase; letter-spacing:0.05em;">Ingreso Adicional Proyectado (90 Días)</div>
+      <div style="font-size:28px; font-weight:800; color:var(--text-primary); margin:4px 0;">+ S/ ${total90Days.toLocaleString('es-PE')} <span style="font-size:14px; font-weight:600; color:var(--text-secondary);">($ ${usdApprox.toLocaleString('en-US')} USD)</span></div>
+      <div style="font-size:12.5px; color:var(--text-secondary);">
+        Incluye <strong>S/ ${(extraMonthly * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${pipelineLift.toLocaleString('es-PE')}</strong> rescatados de tu cartera activa.
+      </div>
+    `;
+  };
 
   async function renderHoldingTenants() {
     await renderHoldingDashboard();
@@ -685,8 +712,44 @@
           </div>
         </div>
       </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>3. Flujos Automáticos Kinetio (Reglas sin Código)</h2>
+            <span style="font-size:12px; color:var(--text-secondary);">Automatiza tareas y alertas comerciales cuando tus oportunidades avanzan de etapa</span>
+          </div>
+          <span class="badge badge-purple">No-Code Activo</span>
+        </div>
+        <div class="panel-body" style="display:flex; flex-direction:column; gap:10px;">
+          ${getKinetioAutoFlows(state.activeTenantId).map(fl => `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px; border:1px solid var(--border-color); border-radius:10px; background:${fl.enabled ? '#FAF5FF' : 'var(--bg-page)'};">
+              <div>
+                <strong style="font-size:14px; color:var(--text-primary);">${escapeHtml(fl.name)}</strong>
+                <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
+                  <strong>Si:</strong> ${escapeHtml(fl.triggerLabel)} → <strong>Entonces:</strong> ${escapeHtml(fl.actionLabel)}
+                </div>
+              </div>
+              <button type="button" class="${fl.enabled ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="toggleKinetioAutoFlow('${fl.id}')">
+                ${fl.enabled ? '✓ Flujo Activo' : 'Activar Flujo'}
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
     `;
   }
+
+  window.toggleKinetioAutoFlow = async function (flowId) {
+    const flows = getKinetioAutoFlows(state.activeTenantId);
+    const target = flows.find(f => f.id === flowId);
+    if (target) {
+      target.enabled = !target.enabled;
+      saveKinetioAutoFlows(state.activeTenantId, flows);
+      showToast(target.enabled ? `Flujo "${target.name}" activado` : `Flujo "${target.name}" pausado`, 'success');
+      await renderOperativoConfig();
+    }
+  };
 
   window.openNewTenantModal = function () {
     const body = `
@@ -857,6 +920,181 @@
     const enRecontacto = companiesList.filter(c => c.etapa_pipeline === 'recontacto');
 
     return { bruto, forecastPonderado, ganados, valorGanado, arpu, estancados, enRecontacto };
+  }
+
+  // =========================================================================
+  // HITO 7: TERMÓMETRO DE CIERRE, FLUJOS AUTOMÁTICOS Y CATÁLOGO RÁPIDO
+  // =========================================================================
+  const DEFAULT_AUTO_FLOWS = [
+    {
+      id: 'flow_cotizacion_48h',
+      name: 'Seguimiento Automático de Cotización (48h)',
+      triggerLabel: 'Cuando una oportunidad pasa a "Cotización"',
+      actionLabel: 'Crea tarea automática de llamada de seguimiento en 48 horas',
+      enabled: true
+    },
+    {
+      id: 'flow_negociacion_vip',
+      name: 'Alerta de Cierre Prioritario (> S/ 200)',
+      triggerLabel: 'Cuando una oportunidad ≥ S/ 200 entra a "Negociación"',
+      actionLabel: 'Registra alerta de cierre prioritario y tarea en 24 horas',
+      enabled: true
+    },
+    {
+      id: 'flow_ganado_postventa',
+      name: 'Activación Automática de Entrega / Postventa',
+      triggerLabel: 'Cuando una oportunidad pasa a "Ganado"',
+      actionLabel: 'Crea checklist de Onboarding y activa seguimiento Postventa',
+      enabled: true
+    }
+  ];
+
+  function getKinetioAutoFlows(tenantId) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`kinetio_autoflows_${tenantId}`) || 'null');
+      if (Array.isArray(saved) && saved.length) return saved;
+    } catch {}
+    return DEFAULT_AUTO_FLOWS.map(f => ({ ...f }));
+  }
+
+  function saveKinetioAutoFlows(tenantId, flows) {
+    try {
+      localStorage.setItem(`kinetio_autoflows_${tenantId}`, JSON.stringify(flows));
+    } catch {}
+  }
+
+  async function executeAutoFlowOnStageChange(companyId, companyName, newStage, valor = 0) {
+    const flows = getKinetioAutoFlows(state.activeTenantId);
+    const activeMap = Object.fromEntries(flows.map(f => [f.id, f.enabled]));
+
+    try {
+      if (newStage === 'cotizacion_enviada' && activeMap.flow_cotizacion_48h) {
+        const due48 = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
+        await supabase.from('notes').insert([{
+          id_tenant: state.activeTenantId,
+          id_empresa: companyId,
+          contenido: `[Flujo Automático] Seguimiento de cotización enviada a ${companyName}`,
+          tipo: 'tarea',
+          es_tarea: true,
+          fecha_vencimiento: due48,
+          estado_tarea: 'pendiente',
+          id_usuario_autor: state.user.id
+        }]);
+        showToast('⚡ Flujo Automático: Tarea de seguimiento a 48h creada', 'info');
+      } else if (newStage === 'negociacion' && Number(valor) >= 200 && activeMap.flow_negociacion_vip) {
+        const due24 = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+        await supabase.from('notes').insert([{
+          id_tenant: state.activeTenantId,
+          id_empresa: companyId,
+          contenido: `[Flujo Automático · Cierre Prioritario] Confirmar aprobación final y fecha de firma con ${companyName}`,
+          tipo: 'tarea',
+          es_tarea: true,
+          fecha_vencimiento: due24,
+          estado_tarea: 'pendiente',
+          id_usuario_autor: state.user.id
+        }]);
+        showToast('⚡ Flujo Automático: Alerta de cierre prioritario activada', 'info');
+      } else if (newStage === 'ganado' && activeMap.flow_ganado_postventa) {
+        const due24 = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+        await supabase.from('notes').insert([{
+          id_tenant: state.activeTenantId,
+          id_empresa: companyId,
+          contenido: `[Flujo Automático · Postventa] Iniciar Onboarding y entrega de servicio para ${companyName}`,
+          tipo: 'tarea',
+          es_tarea: true,
+          fecha_vencimiento: due24,
+          estado_tarea: 'pendiente',
+          id_usuario_autor: state.user.id
+        }]);
+        showToast('⚡ Flujo Automático: Checklist de Onboarding Postventa activado', 'info');
+      }
+    } catch {}
+  }
+
+  function computeDealThermometer(company, contactCount = 0, notesList = []) {
+    const stage = company.etapa_pipeline || 'prospecto';
+    if (stage === 'ganado') {
+      return {
+        score: 100,
+        tierClass: 'thermo-high',
+        icon: '🟢',
+        label: '100 pts · Cerrado',
+        friction: 'Cuenta ganada activa.',
+        nextStep: 'Verificar checklist de entrega y programar revisión de satisfacción a 7 días.'
+      };
+    }
+    if (stage === 'perdido') {
+      return {
+        score: 0,
+        tierClass: 'thermo-low',
+        icon: '⚪',
+        label: '0 pts · Perdido',
+        friction: 'Oportunidad cerrada sin venta.',
+        nextStep: 'Registrar motivo de pérdida para futuras campañas de reactivación.'
+      };
+    }
+
+    let score = 20;
+    const stageBonus = {
+      prospecto: 10,
+      contactado: 20,
+      reunion_agendada: 35,
+      cotizacion_enviada: 48,
+      negociacion: 60,
+      recontacto: 18
+    };
+    score += stageBonus[stage] || 10;
+
+    if (company.ruc_dni && /^[0-9]{8}$|^[0-9]{11}$/.test(String(company.ruc_dni).trim())) score += 8;
+    if (Number(company.valor_estimado) > 0) score += 7;
+    if (contactCount > 0) score += 10;
+    if (notesList.length > 0) score += 8;
+
+    const daysIdle = getDaysInactive(company);
+    if (stage !== 'recontacto') {
+      if (daysIdle >= 7) score -= 22;
+      else if (daysIdle >= 5) score -= 14;
+      else if (daysIdle <= 2) score += 5;
+    }
+
+    score = Math.max(8, Math.min(98, score));
+
+    let tierClass = 'thermo-mid';
+    let icon = '🟡';
+    if (score >= 70) { tierClass = 'thermo-high'; icon = '🟢'; }
+    else if (score < 45) { tierClass = 'thermo-low'; icon = '🔴'; }
+
+    let friction = 'Avance saludable en el embudo.';
+    let nextStep = 'Confirmar reunión de cierre con el tomador de decisión.';
+
+    if (stage === 'recontacto') {
+      friction = 'En pausa programada por fecha futura acordada.';
+      nextStep = 'Revisar fecha de recontacto y preparar mensaje de reactivación con contexto.';
+    } else if (daysIdle >= 5) {
+      friction = `Lleva ${daysIdle} días sin actividad registrada (riesgo de enfriamiento).`;
+      nextStep = 'Enviar seguimiento breve por WhatsApp hoy para reactivar conversación.';
+    } else if (contactCount === 0 && notesList.length === 0) {
+      friction = 'Falta registrar contacto directo o primera llamada.';
+      nextStep = 'Registrar teléfono/WhatsApp del decisor y agendar llamada de calificación.';
+    } else if (stage === 'prospecto' || stage === 'contactado') {
+      friction = 'Falta agendar reunión de diagnóstico o envío de propuesta.';
+      nextStep = 'Agendar videollamada o visita de 15 min para presentar solución.';
+    } else if (stage === 'cotizacion_enviada') {
+      friction = 'Propuesta enviada pendiente de validación económica.';
+      nextStep = 'Llamar para confirmar recepción de cotización y resolver dudas de IGV/plazos.';
+    } else if (stage === 'negociacion') {
+      friction = 'En recta final de aprobación.';
+      nextStep = 'Cerrar fecha de inicio y enviar datos de suscripción/facturación.';
+    }
+
+    return {
+      score,
+      tierClass,
+      icon,
+      label: `${score} pts`,
+      friction,
+      nextStep
+    };
   }
 
   function filterCompaniesByRole(list) {
@@ -1058,6 +1296,33 @@
           </div>
         </div>
       ` : ''}
+
+
+      <!-- SIMULADOR EJECUTIVO DE ROI, ARPU Y RETENCIÓN (HITO 7) -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>📊 Simulador Ejecutivo de Impacto (Proyección a 90 Días)</h2>
+            <span style="font-size:12px; color:var(--text-secondary);">Ajusta tus metas comerciales y proyecta el incremento real de facturación</span>
+          </div>
+          <span class="badge badge-purple">ARPU Base: S/ ${Math.max(139, Math.round(metrics.arpu || 139))}</span>
+        </div>
+        <div class="panel-body">
+          <div class="sim-grid">
+            <div class="form-grid">
+              <div class="field-group">
+                <label>Cierres Extra Esperados por Mes: <strong id="simExtraDealsVal" style="color:var(--brand-primary);">+3 clientes/mes</strong></label>
+                <input type="range" id="simExtraDeals" min="1" max="25" value="3" oninput="recalcRoiSimulator(${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})" />
+              </div>
+              <div class="field-group">
+                <label>Aceleración de Cartera Actual: <strong id="simConvBoostVal" style="color:var(--brand-primary);">+15% conversión</strong></label>
+                <input type="range" id="simConvBoost" min="5" max="50" step="5" value="15" oninput="recalcRoiSimulator(${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})" />
+              </div>
+            </div>
+            <div id="simResultBox" style="background:var(--brand-light); border:1px solid var(--brand-border); border-radius:12px; padding:18px;"></div>
+          </div>
+        </div>
+      </div>
 
       <!-- TARJETA RÁPIDA DE AGENTES ARM EN VIVO -->
       <div class="ai-hero-card">
@@ -1730,6 +1995,28 @@
 
       <div id="fichaCopilotoBox" class="ai-hero-card hidden"></div>
 
+      ${(() => {
+        const th = computeDealThermometer(company, contactList.length, noteList);
+        return `
+          <div class="next-step-banner">
+            <div style="flex:1; min-width:240px;">
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
+                <span class="thermo-pill ${th.tierClass}">${th.icon} Termómetro de Cierre: ${th.label}</span>
+                <span style="font-size:12px; color:var(--text-secondary);">${escapeHtml(th.friction)}</span>
+              </div>
+              <div style="font-size:13.5px; color:var(--text-primary);">
+                <strong>Siguiente Paso Sugerido:</strong> ${escapeHtml(th.nextStep)}
+              </div>
+            </div>
+            <div class="toolbar">
+              ${perms.canEdit ? `<button type="button" class="btn-primary btn-sm" onclick="acceptSuggestedNextStep('${company.id}', ${JSON.stringify(th.nextStep)})">✓ Agendar Siguiente Paso</button>` : ''}
+              <button type="button" id="btnDeepThermo" class="btn-secondary btn-sm" onclick="runDeepThermometerAI()">🔬 Diagnóstico IA</button>
+            </div>
+          </div>
+          <div id="deepThermoResultBox" class="ai-output-box hidden" style="margin-bottom:14px;"></div>
+        `;
+      })()}
+
       <div class="ficha-grid">
         <div>
           <div class="panel-card">
@@ -1769,6 +2056,38 @@
               </div>
             </div>
           </div>
+
+          ${(company.etapa_pipeline === 'ganado' || company.estado === 'activo') ? (() => {
+            const pvKey = `kinetio_pv_${company.id}`;
+            let pvDone = [];
+            try { pvDone = JSON.parse(localStorage.getItem(pvKey) || '[]'); } catch { pvDone = []; }
+            const pvSteps = [
+              { id: 'pv1', label: 'Bienvenida y entrega de credenciales' },
+              { id: 'pv2', label: 'Configuración inicial y carga de datos' },
+              { id: 'pv3', label: 'Capacitación rápida (< 15 min)' },
+              { id: 'pv4', label: 'Control de satisfacción (Día 7)' }
+            ];
+            const pvPct = Math.round((pvDone.length / pvSteps.length) * 100);
+            return `
+              <div class="panel-card" style="border-color:#BBF7D0;">
+                <div class="panel-header" style="background:#F0FDF4;">
+                  <h2 style="color:#15803D;">📦 Entrega & Postventa (${pvPct}%)</h2>
+                </div>
+                <div class="panel-body" style="display:flex; flex-direction:column; gap:8px;">
+                  <div class="progress-track" style="margin-bottom:4px;"><div class="progress-fill" style="width:${pvPct}%; background:var(--success);"></div></div>
+                  ${pvSteps.map(st => {
+                    const chk = pvDone.includes(st.id);
+                    return `
+                      <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;">
+                        <input type="checkbox" ${chk ? 'checked' : ''} style="width:auto;" onchange="togglePostventaCheck('${company.id}', '${st.id}')" />
+                        <span style="${chk ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${st.label}</span>
+                      </label>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          })() : ''}
 
           <div class="panel-card">
             <div class="panel-header">
@@ -1927,6 +2246,66 @@
     }
   }
 
+
+  window.acceptSuggestedNextStep = async function (companyId, stepText) {
+    try {
+      const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      const { error } = await supabase.from('notes').insert([{
+        id_tenant: state.activeTenantId,
+        id_empresa: companyId,
+        contenido: `[Siguiente Paso] ${stepText}`,
+        tipo: 'tarea',
+        es_tarea: true,
+        fecha_vencimiento: tomorrow,
+        estado_tarea: 'pendiente',
+        id_usuario_autor: state.user.id
+      }]);
+      if (error) throw error;
+      showToast('Siguiente paso agendado como tarea para mañana', 'success');
+      await renderOperativoFicha360(companyId);
+    } catch (err) {
+      showToast('Error al agendar paso: ' + err.message, 'error');
+    }
+  };
+
+  window.runDeepThermometerAI = async function () {
+    const ctx = state.currentFichaContext;
+    if (!ctx) return;
+    const btn = document.getElementById('btnDeepThermo');
+    const out = document.getElementById('deepThermoResultBox');
+    btn.disabled = true;
+    btn.textContent = 'Evaluando trato...';
+    try {
+      const res = await callArmAgent('termometro_cierre', {
+        company: {
+          nombre: ctx.company.nombre_fantasia || ctx.company.razon_social,
+          etapa: ctx.company.etapa_pipeline,
+          valor: ctx.company.valor_estimado,
+          dias_sin_movimiento: getDaysInactive(ctx.company)
+        },
+        contacts: ctx.contact ? [ctx.contact] : [],
+        notes: ctx.notes.slice(0, 6).map(n => n.contenido)
+      });
+      out.innerHTML = `<strong>🌡️ Diagnóstico del Termómetro (${res.puntaje || 70}/100 pts):</strong> ${escapeHtml(res.diagnostico || '')}\n<strong>⚠️ Factor Clave:</strong> ${escapeHtml(res.factor_riesgo || '')}\n<strong>✅ Acción Recomendada:</strong> ${escapeHtml(res.siguiente_paso || '')}`;
+      out.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error en Termómetro IA: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🔬 Diagnóstico IA';
+    }
+  };
+
+  window.togglePostventaCheck = async function (companyId, stepId) {
+    const pvKey = `kinetio_pv_${companyId}`;
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(pvKey) || '[]'); } catch { list = []; }
+    if (list.includes(stepId)) list = list.filter(x => x !== stepId);
+    else list.push(stepId);
+    localStorage.setItem(pvKey, JSON.stringify(list));
+    await renderOperativoFicha360(companyId);
+  };
+
   window.updateCompanyStageInline = async function (companyId, companyName, newStage) {
     if (newStage === 'recontacto') {
       openRecontactoModal(companyId, companyName, 'ficha');
@@ -1942,6 +2321,8 @@
         })
         .eq('id', companyId);
       if (error) throw error;
+      const fComp = state.companies.find(x => x.id === companyId);
+      await executeAutoFlowOnStageChange(companyId, companyName, newStage, fComp?.valor_estimado || 0);
       showToast('Etapa comercial actualizada', 'success');
       await renderOperativoFicha360(companyId);
     } catch (err) {
@@ -2069,7 +2450,10 @@
                         <div style="font-weight:700; font-size:13px; cursor:pointer; color:var(--text-primary);" onclick="navigateTo('ficha', '${c.id}')">
                           ${escapeHtml(c.nombre_fantasia || c.razon_social)}
                         </div>
-                        ${isStale ? `<span class="badge badge-danger" style="font-size:10px; padding:2px 6px;">⚠️ ${daysIdle}d</span>` : ''}
+                        ${(() => {
+                          const th = computeDealThermometer(c, 1, []);
+                          return `<span class="thermo-pill ${th.tierClass}" title="${escapeHtml(th.friction)}">${th.icon} ${th.score}</span>`;
+                        })()}
                       </div>
                       <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${escapeHtml(c.razon_social)}</div>
                       <div style="font-weight:700; font-size:13px; color:var(--brand-primary); margin:8px 0;">
@@ -2133,6 +2517,8 @@
         })
         .eq('id', id);
       if (error) throw error;
+      const movedComp = state.companies.find(x => x.id === id);
+      await executeAutoFlowOnStageChange(id, movedComp ? (movedComp.nombre_fantasia || movedComp.razon_social) : 'Cliente', targetStage, movedComp?.valor_estimado || 0);
       showToast('Oportunidad actualizada a: ' + targetStage, 'success');
       await renderOperativoPipeline();
     } catch (err) {
@@ -2166,6 +2552,8 @@
         })
         .eq('id', companyId);
       if (error) throw error;
+      const advComp = state.companies.find(x => x.id === companyId);
+      await executeAutoFlowOnStageChange(companyId, advComp ? (advComp.nombre_fantasia || advComp.razon_social) : 'Cliente', next, advComp?.valor_estimado || 0);
       showToast('Oportunidad movida a: ' + next, 'success');
       await renderOperativoPipeline();
     } catch (err) {
@@ -2561,7 +2949,8 @@
         valor: c.valor_estimado,
         dias_sin_movimiento: getDaysInactive(c)
       }));
-      const text = await callArmAgent('priorizador_diario', {
+      const text = await callArmAgent('oraculo_cartera', {
+        question: q,
         companies: compactCompanies,
         tasks: [{ tarea: 'Consulta del usuario: ' + q, vence: 'Hoy' }]
       });
@@ -3869,6 +4258,7 @@
                 <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('start')">+ Plan Start (S/ 79)</button>
                 <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('pro')">+ Plan Pro (S/ 139)</button>
                 <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('business')">+ Business (S/ 299)</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="openCustomCatalogModal()">📦 Mi Catálogo</button>
                 <button type="button" class="btn-primary btn-sm" onclick="addQuoteBlankItem()">+ Ítem Libre</button>
               </div>
             </div>
@@ -3965,6 +4355,72 @@
     }
   };
 
+
+  function getCustomQuoteCatalog() {
+    try {
+      return JSON.parse(localStorage.getItem(`kinetio_catalog_${state.activeTenantId}`) || '[]');
+    } catch {
+      return [];
+    }
+  }
+
+  window.saveCurrentItemToCatalog = function (idx) {
+    const it = state.quoteItems[idx];
+    if (!it || !it.concepto) return;
+    const cat = getCustomQuoteCatalog();
+    cat.push({ concepto: it.concepto, descripcion: it.descripcion || '', precioPen: Number(it.precioPen) || 0 });
+    localStorage.setItem(`kinetio_catalog_${state.activeTenantId}`, JSON.stringify(cat));
+    showToast(`"${it.concepto}" guardado en tu Catálogo Rápido`, 'success');
+  };
+
+  window.openCustomCatalogModal = function () {
+    const cat = getCustomQuoteCatalog();
+    const body = `
+      <div class="form-grid">
+        <p style="font-size:13px; color:var(--text-secondary);">
+          Guarda tus productos o servicios frecuentes usando el botón <strong>💾 Catálogo</strong> en cualquier ítem de la cotización para reutilizarlos en 1 clic.
+        </p>
+        ${cat.length === 0
+          ? `<div class="empty-box" style="padding:20px;"><p>Aún no has guardado ítems propios en tu catálogo.</p></div>`
+          : cat.map((c, idx) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border-color); border-radius:8px;">
+              <div>
+                <strong style="font-size:13.5px;">${escapeHtml(c.concepto)}</strong>
+                <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(c.descripcion)} · <strong>S/ ${c.precioPen}</strong></div>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn-primary btn-sm" onclick="insertFromCatalog(${idx})">+ Agregar</button>
+                <button type="button" class="btn-danger btn-sm" onclick="deleteFromCatalog(${idx})">×</button>
+              </div>
+            </div>
+          `).join('')
+        }
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cerrar</button>
+        </div>
+      </div>
+    `;
+    openModal('📦 Catálogo Rápido de Productos y Servicios', body);
+  };
+
+  window.insertFromCatalog = function (idx) {
+    const cat = getCustomQuoteCatalog();
+    if (cat[idx]) {
+      state.quoteItems.push({ ...cat[idx], cantidad: 1 });
+      renderQuoteItemsEditor();
+      recalcQuoteSummary();
+      closeModal();
+      showToast('Ítem agregado desde tu catálogo', 'success');
+    }
+  };
+
+  window.deleteFromCatalog = function (idx) {
+    const cat = getCustomQuoteCatalog();
+    cat.splice(idx, 1);
+    localStorage.setItem(`kinetio_catalog_${state.activeTenantId}`, JSON.stringify(cat));
+    openCustomCatalogModal();
+  };
+
   window.addQuoteBlankItem = function () {
     state.quoteItems.push({
       concepto: 'Servicio / Módulo Adicional',
@@ -4004,6 +4460,7 @@
       <div style="border:1px solid var(--border-color); border-radius:10px; padding:14px; background:var(--bg-page);">
         <div style="display:flex; justify-content:space-between; gap:10px; margin-bottom:8px;">
           <input type="text" value="${escapeHtml(it.concepto)}" placeholder="Concepto o Plan" oninput="updateQuoteItemField(${idx}, 'concepto', this.value)" style="font-weight:600;" />
+          <button type="button" class="btn-secondary btn-sm" title="Guardar en mi catálogo" onclick="saveCurrentItemToCatalog(${idx})">💾 Catálogo</button>
           <button type="button" class="btn-danger btn-sm" onclick="removeQuoteItem(${idx})">×</button>
         </div>
         <div style="margin-bottom:8px;">
