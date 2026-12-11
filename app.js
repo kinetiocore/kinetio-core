@@ -653,9 +653,6 @@
         </div>
       </div>
     `;
-    if (typeof window.recalcRoiSimulator === 'function') {
-      window.recalcRoiSimulator(Math.max(139, Math.round(metrics.arpu || 139)), metrics.bruto);
-    }
   }
 
   window.recalcRoiSimulator = function (baseArpu, currentPipelineBruto) {
@@ -1319,7 +1316,22 @@
                 <input type="range" id="simConvBoost" min="5" max="50" step="5" value="15" oninput="recalcRoiSimulator(${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})" />
               </div>
             </div>
-            <div id="simResultBox" style="background:var(--brand-light); border:1px solid var(--brand-border); border-radius:12px; padding:18px;"></div>
+            <div id="simResultBox" style="background:var(--brand-light); border:1px solid var(--brand-border); border-radius:12px; padding:18px;">
+              ${(() => {
+                const bArpu = Math.max(139, Math.round(metrics.arpu || 139));
+                const extraM = 3 * bArpu;
+                const lift = Math.round(metrics.bruto * 0.15);
+                const tot90 = (extraM * 3) + lift;
+                const usd90 = Math.ceil(tot90 / 3.5);
+                return `
+                  <div style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase; letter-spacing:0.05em;">Ingreso Adicional Proyectado (90 Días)</div>
+                  <div style="font-size:28px; font-weight:800; color:var(--text-primary); margin:4px 0;">+ S/ ${tot90.toLocaleString('es-PE')} <span style="font-size:14px; font-weight:600; color:var(--text-secondary);">($ ${usd90.toLocaleString('en-US')} USD)</span></div>
+                  <div style="font-size:12.5px; color:var(--text-secondary);">
+                    Incluye <strong>S/ ${(extraM * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${lift.toLocaleString('es-PE')}</strong> rescatados de tu cartera activa.
+                  </div>
+                `;
+              })()}
+            </div>
           </div>
         </div>
       </div>
