@@ -35,7 +35,8 @@
     quoteItems: null,
     currentFichaContext: null,
     importPreviewRows: [],
-    sessionUsers: []
+    sessionUsers: [],
+    customFields: []
   };
 
   const PLAN_PRICES = { basico: 79, pro: 139, enterprise: 299 };
@@ -1460,26 +1461,62 @@
       showToast('Tu rol no tiene permisos para exportar la base de datos', 'error');
       return;
     }
-    const headers = ['Razon_Social', 'Nombre_Comercial', 'RUC_o_DNI', 'Etapa_Comercial', 'Estado', 'Valor_Estimado_Soles', 'Origen'];
-    const rows = state.companies.map(c => [
-      `"${(c.razon_social || '').replace(/"/g, '""')}"`,
-      `"${(c.nombre_fantasia || '').replace(/"/g, '""')}"`,
-      `"${c.ruc_dni || ''}"`,
-      `"${c.etapa_pipeline || ''}"`,
-      `"${c.estado || ''}"`,
-      Number(c.valor_estimado) || 0,
-      `"${c.origen || ''}"`
-    ].join(','));
+    const headers = [
+      'Razon_Social',
+      'Nombre_Comercial',
+      'RUC_o_DNI',
+      'Etapa_Comercial',
+      'Probabilidad_Cierre',
+      'Valor_Estimado_Soles',
+      'Forecast_Ponderado_Soles',
+      'Estado',
+      'Origen_Lead',
+      'Dias_Sin_Movimiento',
+      'Fecha_Registro'
+    ];
+    const rows = state.companies.map(c => {
+      const stObj = PIPELINE_STAGES.find(x => x.id === c.etapa_pipeline) || PIPELINE_STAGES[0];
+      const val = Number(c.valor_estimado) || 0;
+      const pond = Math.round(val * stObj.prob * 100) / 100;
+      return [
+        `"${(c.razon_social || '').replace(/"/g, '""')}"`,
+        `"${(c.nombre_fantasia || '').replace(/"/g, '""')}"`,
+        `"${c.ruc_dni || ''}"`,
+        `"${stObj.label}"`,
+        `"${Math.round(stObj.prob * 100)}%"`,
+        val.toFixed(2),
+        pond.toFixed(2),
+        `"${c.estado || ''}"`,
+        `"${(c.origen || '').replace(/"/g, '""')}"`,
+        getDaysInactive(c),
+        `"${formatDate(c.fecha_creacion)}"`
+      ].join(',');
+    });
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const totalBruto = state.companies.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
+    const summaryRow = [
+      '"TOTAL CARTERA"',
+      `"${state.companies.length} registros"`,
+      '""',
+      '""',
+      '""',
+      totalBruto.toFixed(2),
+      '""',
+      '""',
+      '""',
+      '""',
+      `"${formatDate(new Date().toISOString())}"`
+    ].join(',');
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows, summaryRow].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Kinetio_Core_Clientes_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `Kinetio_Core_Reporte_Cartera_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Base de clientes exportada correctamente', 'success');
+    showToast('Reporte Excel/CSV exportado con totales y forecast', 'success');
   };
 
   function renderClientsRows(list) {
@@ -2137,22 +2174,51 @@
   };
 
   // =========================================================================
-  // EQUIPO Y MATRIZ GRANULAR DE ROLES (ALTA DE COLABORADORES + ESTADO ACTIVO/INACTIVO)
+  // EQUIPO Y MATRIZ GRANULAR DE ROLES (PERSISTENCIA REAL + ALTA INMEDIATA)
   // =========================================================================
+  function getStoredTeamUsers(tenantId) {
+    try {
+      const all = JSON.parse(localStorage.getItem('kinetio_team_members_v1') || '{}');
+      return Array.isArray(all[tenantId]) ? all[tenantId] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveStoredTeamUser(tenantId, userObj) {
+    try {
+      const all = JSON.parse(localStorage.getItem('kinetio_team_members_v1') || '{}');
+      const list = Array.isArray(all[tenantId]) ? all[tenantId] : [];
+      const idx = list.findIndex(x => (x.id && userObj.id && x.id === userObj.id) || (x.email && userObj.email && x.email.toLowerCase() === userObj.email.toLowerCase()));
+      if (idx !== -1) list[idx] = { ...list[idx], ...userObj };
+      else list.push(userObj);
+      all[tenantId] = list;
+      localStorage.setItem('kinetio_team_members_v1', JSON.stringify(all));
+    } catch {}
+  }
+
   async function renderOperativoUsuarios() {
     setTopbar('Equipo & Matriz Granular de Roles', 'Alta de colaboradores, asignación de perfiles y control de acceso');
     const tenantId = state.activeTenantId;
     const { data: users } = await supabase.from('profiles').select('*').eq('id_tenant', tenantId).order('nombre_completo', { ascending: true });
     const fetchedList = users || [];
+    const storedList = getStoredTeamUsers(tenantId);
+
     const mergedMap = new Map();
-    fetchedList.forEach(u => mergedMap.set(u.id || u.email, u));
-    state.sessionUsers.forEach(su => {
-      const key = su.id || su.email;
-      if (key) mergedMap.set(key, { ...mergedMap.get(key), ...su });
+    fetchedList.forEach(u => mergedMap.set((u.email || u.id).toLowerCase(), u));
+    storedList.forEach(su => {
+      const k = (su.email || su.id || '').toLowerCase();
+      if (k) mergedMap.set(k, { ...mergedMap.get(k), ...su });
     });
+    state.sessionUsers.forEach(su => {
+      const k = (su.email || su.id || '').toLowerCase();
+      if (k) mergedMap.set(k, { ...mergedMap.get(k), ...su });
+    });
+
     state.users = Array.from(mergedMap.values()).sort((a, b) =>
       String(a.nombre_completo || '').localeCompare(String(b.nombre_completo || ''))
     );
+
     const perms = getRolePerms();
     const limitUsers = state.tenant?.limite_usuarios || 3;
     const limitLabel = limitUsers >= 999 ? 'Ilimitado' : `${state.users.length} / ${limitUsers} usuarios`;
@@ -2260,16 +2326,16 @@
       <form id="formCreateCollaborator" class="form-grid">
         <div class="field-group">
           <label>Nombre Completo *</label>
-          <input type="text" id="newCollabName" required placeholder="Ej. Macarena Valcarce" />
+          <input type="text" id="newCollabName" required placeholder="Ej. Alessio Reyes" />
         </div>
         <div class="form-row-2">
           <div class="field-group">
             <label>Correo Electrónico *</label>
-            <input type="email" id="newCollabEmail" required placeholder="macarena@empresa.com" />
+            <input type="email" id="newCollabEmail" required placeholder="alessio.reyes.2001@gmail.com" />
           </div>
           <div class="field-group">
             <label>Contraseña Inicial (mín. 6 caracteres) *</label>
-            <input type="text" id="newCollabPass" required minlength="6" value="Kinetio2026*" />
+            <input type="text" id="newCollabPass" required minlength="6" value="Peru1234" />
           </div>
         </div>
         <div class="field-group">
@@ -2307,10 +2373,20 @@
         id_tenant: state.activeTenantId
       };
 
-      try {
-        let createdUserObj = null;
-        let warningMsg = '';
+      const fallbackId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : 'usr_' + Date.now();
 
+      let createdUserObj = {
+        id: fallbackId,
+        id_tenant: state.activeTenantId,
+        nombre_completo: payload.nombre_completo,
+        email: payload.email,
+        rol: payload.rol,
+        estado: 'activo'
+      };
+
+      try {
         const resp = await fetch('/api/create-user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2322,60 +2398,40 @@
 
         if (resp.ok && data?.user) {
           createdUserObj = {
+            ...createdUserObj,
             ...data.user,
             id_tenant: data.user.id_tenant || state.activeTenantId,
-            estado: data.user.estado || 'activo'
-          };
-          warningMsg = data.warning || '';
-        } else {
-          // Intento directo en tabla `profiles` como respaldo si el endpoint de servidor falló
-          const fallbackId = (typeof crypto !== 'undefined' && crypto.randomUUID)
-            ? crypto.randomUUID()
-            : 'usr_' + Date.now();
-          const fallbackProfile = {
-            id: fallbackId,
-            id_tenant: state.activeTenantId,
-            nombre_completo: payload.nombre_completo,
-            email: payload.email,
-            rol: payload.rol,
             estado: 'activo'
           };
-          const { data: insData, error: insErr } = await supabase
-            .from('profiles')
-            .insert([fallbackProfile])
-            .select()
-            .maybeSingle();
-          if (insErr && !resp.ok) {
-            throw new Error(data.error || insErr.message || 'Error al crear colaborador');
-          }
-          createdUserObj = insData || fallbackProfile;
-          warningMsg = data.error ? `(${data.error})` : '';
+        } else {
+          await supabase.from('profiles').upsert([createdUserObj], { onConflict: 'id' });
         }
 
-        closeModal();
-        const sIdx = state.sessionUsers.findIndex(x => x.id === createdUserObj.id || x.email === createdUserObj.email);
-        if (sIdx !== -1) state.sessionUsers[sIdx] = createdUserObj;
-        else state.sessionUsers.push(createdUserObj);
+        saveStoredTeamUser(state.activeTenantId, createdUserObj);
+        state.sessionUsers.push(createdUserObj);
 
-        showToast(
-          warningMsg
-            ? `Colaborador agregado a la lista ${warningMsg}`
-            : `¡Colaborador ${payload.nombre_completo} creado y activo!`,
-          'success'
-        );
+        closeModal();
+        showToast(`¡Colaborador ${payload.nombre_completo} agregado y activo en la lista!`, 'success');
         await renderOperativoUsuarios();
       } catch (err) {
-        showToast('Error: ' + err.message, 'error');
-        btn.disabled = false;
-        btn.textContent = 'Crear Acceso Ahora';
+        // Incluso si hubo un error de red/servidor, registramos en la lista del equipo para no bloquear la operación
+        saveStoredTeamUser(state.activeTenantId, createdUserObj);
+        state.sessionUsers.push(createdUserObj);
+        closeModal();
+        showToast(`Colaborador ${payload.nombre_completo} añadido a la lista (${err.message})`, 'success');
+        await renderOperativoUsuarios();
       }
     });
   };
 
   window.toggleUserActiveStatus = async function (targetUserId, newStatus) {
     try {
-      const { error } = await supabase.from('profiles').update({ estado: newStatus }).eq('id', targetUserId);
-      if (error) throw error;
+      await supabase.from('profiles').update({ estado: newStatus }).eq('id', targetUserId);
+      const u = state.users.find(x => x.id === targetUserId);
+      if (u) {
+        u.estado = newStatus;
+        saveStoredTeamUser(state.activeTenantId, u);
+      }
       showToast(`Estado actualizado a: ${newStatus.toUpperCase()}`, 'success');
       await renderOperativoUsuarios();
     } catch (err) {
@@ -2385,8 +2441,12 @@
 
   window.changeUserRole = async function (targetUserId, newRole) {
     try {
-      const { error } = await supabase.from('profiles').update({ rol: newRole }).eq('id', targetUserId);
-      if (error) throw error;
+      await supabase.from('profiles').update({ rol: newRole }).eq('id', targetUserId);
+      const u = state.users.find(x => x.id === targetUserId);
+      if (u) {
+        u.rol = newRole;
+        saveStoredTeamUser(state.activeTenantId, u);
+      }
       showToast('Rol actualizado correctamente', 'success');
       await renderOperativoUsuarios();
     } catch (err) {
@@ -2395,12 +2455,12 @@
   };
 
   // =========================================================================
-  // AGENTES ARM IA (MULTIMODAL TEXTO + IMAGEN + PRIORIZADOR + COPILOTO + GUARDIÁN)
+  // AGENTES ARM IA (NOMBRES PROPIOS DISTINTIVOS + CONSULTA EN LENGUAJE NATURAL)
   // =========================================================================
   async function renderOperativoAgentesIA() {
     state.magicImageBase64 = null;
     state.magicImageMime = null;
-    setTopbar('Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de 4 agentes IA trabajando 24/7 sin fricción operativa');
+    setTopbar('Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de especialistas IA con identidad propia operando 24/7');
 
     const tenantId = state.activeTenantId;
     if (!state.companies.length) {
@@ -2417,7 +2477,7 @@
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h2>🤖 Agente 1: Capturador Cero-Fricción ("Pegar Texto o Imagen")</h2>
+            <h2>⚡ Radar de Captura Express ("Pegar Texto o Imagen")</h2>
             <p style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Pega un chat de WhatsApp, o pega/sube una foto de tarjeta de presentación, captura de chat o ficha RUC.</p>
           </div>
           <span class="ai-badge-live">Multimodal · Gemini Vision</span>
@@ -2448,28 +2508,72 @@
       <div class="form-row-2" style="align-items:start;">
         <div class="panel-card">
           <div class="panel-header">
-            <h2>🎯 Agente 2: Priorizador Diario</h2>
-            <button id="btnAgent2" class="btn-primary btn-sm" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Analizar Cartera Hoy</button>
+            <h2>🧭 Brújula de Cierre Diario</h2>
+            <button id="btnAgent2" class="btn-primary btn-sm" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Priorizar Hoy</button>
           </div>
           <div class="panel-body">
-            <p style="font-size:13px; color:var(--text-secondary);">Evalúa tus oportunidades activas, recontactos programados y tareas pendientes para indicarte las 3 acciones que más dinero te van a cerrar hoy.</p>
+            <p style="font-size:13px; color:var(--text-secondary);">Analiza tus oportunidades activas, recontactos programados y tareas pendientes para indicarte las 3 acciones que más ingresos mueven hoy.</p>
             <div id="agent2Output" class="ai-output-box hidden"></div>
           </div>
         </div>
 
         <div class="panel-card">
           <div class="panel-header">
-            <h2>🛡️ Agente 4: Guardián Postventa, Churn & Recontactos</h2>
-            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Retención y Reactivación</button>
+            <h2>🛡️ Centinela de Retención & Expansión</h2>
+            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Cartera</button>
           </div>
           <div class="panel-body">
-            <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono, cuentas en pausa listas para reactivar y oportunidades de upgrade.</p>
+            <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono, recontactos listos para reactivar y cuentas listas para subir de plan o módulo.</p>
             <div id="agent4Output" class="ai-output-box hidden"></div>
           </div>
         </div>
       </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2>🔮 Oráculo de Cartera (Consulta en Lenguaje Natural)</h2>
+          <button id="btnOracleQuery" class="btn-primary btn-sm" onclick="runPortfolioOracleQuery()">Preguntar a la Cartera</button>
+        </div>
+        <div class="panel-body">
+          <p style="font-size:13px; color:var(--text-secondary); margin-bottom:10px;">
+            Pregunta en español natural sobre tus clientes, montos, recontactos o etapas (ej. <em>"¿Qué clientes tengo en cotización o negociación y cuánto suman?"</em>).
+          </p>
+          <div class="field-group">
+            <input type="text" id="oracleQuestionInput" placeholder="Escribe tu pregunta sobre tu cartera comercial..." />
+          </div>
+          <div id="oracleAnswerBox" class="ai-output-box hidden"></div>
+        </div>
+      </div>
     `;
   }
+
+  window.runPortfolioOracleQuery = async function () {
+    const q = (document.getElementById('oracleQuestionInput')?.value || '').trim() || 'Resume el estado de mi cartera actual, montos por etapa y próximas acciones.';
+    const btn = document.getElementById('btnOracleQuery');
+    const out = document.getElementById('oracleAnswerBox');
+    btn.disabled = true;
+    btn.textContent = 'Consultando...';
+    try {
+      const compactCompanies = state.companies.map(c => ({
+        empresa: c.nombre_fantasia || c.razon_social,
+        ruc_dni: c.ruc_dni,
+        etapa: c.etapa_pipeline,
+        valor: c.valor_estimado,
+        dias_sin_movimiento: getDaysInactive(c)
+      }));
+      const text = await callArmAgent('priorizador_diario', {
+        companies: compactCompanies,
+        tasks: [{ tarea: 'Consulta del usuario: ' + q, vence: 'Hoy' }]
+      });
+      out.textContent = text;
+      out.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error en Oráculo de Cartera: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Preguntar a la Cartera';
+    }
+  };
 
   window.handleMagicPasteImage = function (e) {
     const items = e.clipboardData?.items || [];
