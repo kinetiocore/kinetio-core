@@ -665,16 +665,21 @@
     if (lbl1) lbl1.textContent = `+${extraDeals} clientes/mes`;
     if (lbl2) lbl2.textContent = `+${boostPct}% conversión`;
 
+    const hasRealPipeline = Number(currentPipelineBruto) > 0;
+    const effectivePipeline = hasRealPipeline ? Number(currentPipelineBruto) : (10 * baseArpu);
     const extraMonthly = extraDeals * baseArpu;
-    const pipelineLift = Math.round(currentPipelineBruto * (boostPct / 100));
+    const pipelineLift = Math.round(effectivePipeline * (boostPct / 100));
     const total90Days = (extraMonthly * 3) + pipelineLift;
     const usdApprox = Math.ceil(total90Days / 3.5);
+    const sourceNote = hasRealPipeline
+      ? `rescatados de tu cartera activa (S/ ${effectivePipeline.toLocaleString('es-PE')}).`
+      : `sobre cartera base de referencia (S/ ${effectivePipeline.toLocaleString('es-PE')}).`;
 
     box.innerHTML = `
       <div style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase; letter-spacing:0.05em;">Ingreso Adicional Proyectado (90 Días)</div>
       <div style="font-size:28px; font-weight:800; color:var(--text-primary); margin:4px 0;">+ S/ ${total90Days.toLocaleString('es-PE')} <span style="font-size:14px; font-weight:600; color:var(--text-secondary);">($ ${usdApprox.toLocaleString('en-US')} USD)</span></div>
       <div style="font-size:12.5px; color:var(--text-secondary);">
-        Incluye <strong>S/ ${(extraMonthly * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${pipelineLift.toLocaleString('es-PE')}</strong> rescatados de tu cartera activa.
+        Incluye <strong>S/ ${(extraMonthly * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${pipelineLift.toLocaleString('es-PE')}</strong> ${sourceNote}
       </div>
     `;
   };
@@ -1319,15 +1324,20 @@
             <div id="simResultBox" style="background:var(--brand-light); border:1px solid var(--brand-border); border-radius:12px; padding:18px;">
               ${(() => {
                 const bArpu = Math.max(139, Math.round(metrics.arpu || 139));
+                const hasReal = Number(metrics.bruto) > 0;
+                const effPipe = hasReal ? Number(metrics.bruto) : (10 * bArpu);
                 const extraM = 3 * bArpu;
-                const lift = Math.round(metrics.bruto * 0.15);
+                const lift = Math.round(effPipe * 0.15);
                 const tot90 = (extraM * 3) + lift;
                 const usd90 = Math.ceil(tot90 / 3.5);
+                const noteTxt = hasReal
+                  ? `rescatados de tu cartera activa (S/ ${effPipe.toLocaleString('es-PE')}).`
+                  : `sobre cartera base de referencia (S/ ${effPipe.toLocaleString('es-PE')}).`;
                 return `
                   <div style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase; letter-spacing:0.05em;">Ingreso Adicional Proyectado (90 Días)</div>
                   <div style="font-size:28px; font-weight:800; color:var(--text-primary); margin:4px 0;">+ S/ ${tot90.toLocaleString('es-PE')} <span style="font-size:14px; font-weight:600; color:var(--text-secondary);">($ ${usd90.toLocaleString('en-US')} USD)</span></div>
                   <div style="font-size:12.5px; color:var(--text-secondary);">
-                    Incluye <strong>S/ ${(extraM * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${lift.toLocaleString('es-PE')}</strong> rescatados de tu cartera activa.
+                    Incluye <strong>S/ ${(extraM * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${lift.toLocaleString('es-PE')}</strong> ${noteTxt}
                   </div>
                 `;
               })()}
