@@ -34,7 +34,8 @@
     magicImageMime: null,
     quoteItems: null,
     currentFichaContext: null,
-    importPreviewRows: []
+    importPreviewRows: [],
+    sessionUsers: []
   };
 
   const PLAN_PRICES = { basico: 79, pro: 139, enterprise: 299 };
@@ -2142,7 +2143,17 @@
     setTopbar('Equipo & Matriz Granular de Roles', 'Alta de colaboradores, asignación de perfiles y control de acceso');
     const tenantId = state.activeTenantId;
     const { data: users } = await supabase.from('profiles').select('*').eq('id_tenant', tenantId).order('nombre_completo', { ascending: true });
-    state.users = users || [];
+    const fetchedList = users || [];
+    const mergedMap = new Map();
+    fetchedList.forEach(u => mergedMap.set(u.id || u.email, u));
+    state.sessionUsers.forEach(su => {
+      if (su.id_tenant === tenantId && !mergedMap.has(su.id || su.email)) {
+        mergedMap.set(su.id || su.email, su);
+      }
+    });
+    state.users = Array.from(mergedMap.values()).sort((a, b) =>
+      String(a.nombre_completo || '').localeCompare(String(b.nombre_completo || ''))
+    );
     const perms = getRolePerms();
     const limitUsers = state.tenant?.limite_usuarios || 3;
     const limitLabel = limitUsers >= 999 ? 'Ilimitado' : `${state.users.length} / ${limitUsers} usuarios`;
@@ -2310,9 +2321,10 @@
 
         closeModal();
         if (data && data.user) {
-          const existsIdx = state.users.findIndex(x => x.id === data.user.id || x.email === data.user.email);
-          if (existsIdx !== -1) state.users[existsIdx] = data.user;
-          else state.users.push(data.user);
+          const newUserObj = { ...data.user, id_tenant: data.user.id_tenant || state.activeTenantId, estado: data.user.estado || 'activo' };
+          const sIdx = state.sessionUsers.findIndex(x => x.id === newUserObj.id || x.email === newUserObj.email);
+          if (sIdx !== -1) state.sessionUsers[sIdx] = newUserObj;
+          else state.sessionUsers.push(newUserObj);
         }
         showToast(
           data?.warning
