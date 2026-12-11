@@ -2665,27 +2665,36 @@
     } catch {}
 
     const storedList = getStoredTeamUsers(tenantId);
+    const prevUsers = Array.isArray(state.users) ? state.users : [];
     const mergedMap = new Map();
 
-    dbUsers.forEach(u => {
+    const addCandidate = (u) => {
+      if (!u) return;
       const k = (u.email || u.id || '').toLowerCase();
-      if (k && !deletedKeys.includes(k) && !deletedKeys.includes(u.id)) {
-        mergedMap.set(k, u);
-      }
+      if (!k) return;
+      if (deletedKeys.includes(k) || deletedKeys.includes(u.id)) return;
+      mergedMap.set(k, { ...mergedMap.get(k), ...u });
+    };
+
+    // 1. Incluir siempre al usuario autenticado actual si pertenece al tenant o es Super Admin
+    if (state.profile && (state.profile.id_tenant === tenantId || state.isSuperAdmin)) {
+      addCandidate({ ...state.profile, id_tenant: state.profile.id_tenant || tenantId });
+    }
+
+    // 2. Usuarios ya cargados previamente en memoria
+    prevUsers.forEach(u => {
+      if (!u.id_tenant || u.id_tenant === tenantId) addCandidate(u);
     });
 
-    storedList.forEach(su => {
-      const k = (su.email || su.id || '').toLowerCase();
-      if (k && !deletedKeys.includes(k) && !deletedKeys.includes(su.id)) {
-        mergedMap.set(k, { ...mergedMap.get(k), ...su });
-      }
-    });
+    // 3. Usuarios devueltos por servidor / Supabase
+    dbUsers.forEach(u => addCandidate(u));
 
+    // 4. Usuarios guardados localmente para este tenant
+    storedList.forEach(su => addCandidate(su));
+
+    // 5. Usuarios agregados en la sesión actual
     state.sessionUsers.forEach(su => {
-      const k = (su.email || su.id || '').toLowerCase();
-      if (k && (!su.id_tenant || su.id_tenant === tenantId) && !deletedKeys.includes(k) && !deletedKeys.includes(su.id)) {
-        mergedMap.set(k, { ...mergedMap.get(k), ...su });
-      }
+      if (!su.id_tenant || su.id_tenant === tenantId) addCandidate(su);
     });
 
     return Array.from(mergedMap.values()).sort((a, b) =>
