@@ -154,6 +154,87 @@
     return ROLE_DEFINITIONS.find(x => x.code === r) || ROLE_DEFINITIONS[3];
   }
 
+  // ================= PALETA DE COLORES AUTOMÁTICA Y PERSONALIZABLE POR USUARIO =================
+  const USER_CALENDAR_PALETTE = [
+    { name: 'Morado Kinetio', bg: '#F5EEFF', border: '#6B1FB1', text: '#581794' },
+    { name: 'Azul Cielo',     bg: '#E0F2FE', border: '#0284C7', text: '#0369A1' },
+    { name: 'Verde Esmeralda',bg: '#DCFCE7', border: '#16A34A', text: '#15803D' },
+    { name: 'Ámbar Dorado',   bg: '#FEF3C7', border: '#D97706', text: '#92400E' },
+    { name: 'Turquesa',       bg: '#CCFBF1', border: '#0D9488', text: '#0F766E' },
+    { name: 'Rosa Coral',     bg: '#FFE4E6', border: '#E11D48', text: '#BE123C' },
+    { name: 'Índigo',         bg: '#E0E7FF', border: '#4F46E5', text: '#3730A3' },
+    { name: 'Naranja Terracota', bg: '#FFEDD5', border: '#EA580C', text: '#9A3412' },
+    { name: 'Cian',           bg: '#CFFAFE', border: '#0891B2', text: '#155E75' },
+    { name: 'Gris Pizarra',   bg: '#F1F5F9', border: '#475569', text: '#1E293B' }
+  ];
+
+  function getUserColorScheme(userId) {
+    if (!userId) return USER_CALENDAR_PALETTE[0];
+    try {
+      const customMap = JSON.parse(localStorage.getItem('kinetio_user_cal_colors') || '{}');
+      if (typeof customMap[userId] === 'number' && USER_CALENDAR_PALETTE[customMap[userId]]) {
+        return USER_CALENDAR_PALETTE[customMap[userId]];
+      }
+    } catch {}
+
+    // Asignación automática distinta por orden en el equipo o hash determinista del ID
+    const idxInTeam = state.users.findIndex(u => u.id === userId);
+    if (idxInTeam !== -1) {
+      return USER_CALENDAR_PALETTE[idxInTeam % USER_CALENDAR_PALETTE.length];
+    }
+    let hash = 0;
+    for (let i = 0; i < userId.length; i++) {
+      hash = (hash * 31 + userId.charCodeAt(i)) % USER_CALENDAR_PALETTE.length;
+    }
+    return USER_CALENDAR_PALETTE[Math.abs(hash) % USER_CALENDAR_PALETTE.length];
+  }
+
+  window.openCalendarColorModal = function () {
+    const uid = state.user?.id;
+    const current = getUserColorScheme(uid);
+    const body = `
+      <div class="form-grid">
+        <p style="font-size:13px; color:var(--text-secondary);">
+          Por defecto, cada integrante del equipo recibe un color automático distinto al crearse. Si deseas, elige tu color personal para tus reuniones en el calendario:
+        </p>
+        <div class="color-swatch-row" style="justify-content:center; padding:12px 0;">
+          ${USER_CALENDAR_PALETTE.map((c, idx) => `
+            <button type="button"
+              class="color-swatch-btn ${c.border === current.border ? 'selected' : ''}"
+              style="background:${c.border};"
+              title="${c.name}"
+              onclick="selectMyCalendarColor(${idx})">
+            </button>
+          `).join('')}
+        </div>
+        <div style="text-align:center; font-size:13px;">
+          Color activo: <span class="badge" style="background:${current.bg}; color:${current.text}; border:1px solid ${current.border};">${current.name}</span>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" onclick="closeModal()">Listo</button>
+        </div>
+      </div>
+    `;
+    openModal('🎨 Mi Color en el Calendario', body);
+  };
+
+  window.selectMyCalendarColor = async function (paletteIdx) {
+    const uid = state.user?.id;
+    if (!uid) return;
+    try {
+      const customMap = JSON.parse(localStorage.getItem('kinetio_user_cal_colors') || '{}');
+      customMap[uid] = paletteIdx;
+      localStorage.setItem('kinetio_user_cal_colors', JSON.stringify(customMap));
+    } catch {}
+    closeModal();
+    showToast('Color de calendario actualizado', 'success');
+    if (state.activeRoute === 'calendario') {
+      await renderOperativoCalendario();
+    } else if (state.activeRoute === 'usuarios') {
+      await renderOperativoUsuarios();
+    }
+  };
+
   // ================= HELPER PARA LLAMAR A LOS AGENTES IA =================
   async function callArmAgent(agent, payload) {
     const resp = await fetch('/api/arm-agent', {
@@ -437,9 +518,10 @@
         { id: 'cotizador', icon: '📄', label: 'Propuestas & Cotizador' },
         { id: 'calendario', icon: '📅', label: 'Calendario Equipo' },
         { id: 'tareas', icon: '✅', label: 'Tareas & Recontactos' },
-        { section: 'ADMINISTRACIÓN' },
+        { section: 'ADMINISTRACIÓN & AYUDA' },
         { id: 'usuarios', icon: '🛡️', label: 'Equipo & Matriz Roles' },
-        { id: 'configuracion', icon: '⚙️', label: 'Rubro & Módulos ERP' }
+        { id: 'configuracion', icon: '⚙️', label: 'Rubro & Módulos ERP' },
+        { id: 'ayuda', icon: '🎓', label: 'Centro de Ayuda & IA' }
       ];
     }
 
@@ -479,6 +561,7 @@
       else if (route === 'agentes_ia') await renderOperativoAgentesIA();
       else if (route === 'usuarios') await renderOperativoUsuarios();
       else if (route === 'configuracion') await renderOperativoConfig();
+      else if (route === 'ayuda') await renderOperativoAyuda();
     }
   };
 
@@ -2082,7 +2165,12 @@
             <tbody>
               ${state.users.map(u => `
                 <tr>
-                  <td><strong>${escapeHtml(u.nombre_completo || 'Usuario')}</strong></td>
+                  <td>
+                    <div style="display:inline-flex; align-items:center; gap:8px;">
+                      <span class="color-dot-indicator" style="background:${getUserColorScheme(u.id).border};" title="Color en Calendario"></span>
+                      <strong>${escapeHtml(u.nombre_completo || 'Usuario')}</strong>
+                    </div>
+                  </td>
                   <td>${escapeHtml(u.email)}</td>
                   <td>
                     ${perms.canManageUsers && u.rol !== 'super_admin'
@@ -2707,11 +2795,11 @@
     }
   };
 
-  // ================= CALENDARIO COLABORATIVO =================
+  // ================= CALENDARIO COLABORATIVO (COLORES POR USUARIO + VISTA MÓVIL) =================
   async function renderOperativoCalendario() {
     setTopbar(
       'Calendario Colaborativo de Equipo',
-      'Agenda compartida con detección de cruces de horario, reuniones Online o Presenciales y participantes'
+      'Identificación por color de usuario, vista móvil optimizada y detección automática de cruces'
     );
 
     const tenantId = state.activeTenantId;
@@ -2746,33 +2834,55 @@
     const month = state.calDate.getMonth();
     const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
     const perms = getRolePerms();
+    const myColor = getUserColorScheme(state.user?.id);
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
       <div class="cal-toolbar">
         <div class="toolbar">
-          <button class="btn-secondary btn-sm" onclick="changeCalMonth(-1)">◀ Anterior</button>
-          <strong style="font-size:16px; min-width:150px; text-align:center;">${monthNames[month]} ${year}</strong>
-          <button class="btn-secondary btn-sm" onclick="changeCalMonth(1)">Siguiente ▶</button>
+          <button class="btn-secondary btn-sm" onclick="changeCalMonth(-1)">◀</button>
+          <strong style="font-size:16px; min-width:136px; text-align:center;">${monthNames[month]} ${year}</strong>
+          <button class="btn-secondary btn-sm" onclick="changeCalMonth(1)">▶</button>
           <button class="btn-secondary btn-sm" onclick="resetCalToday()">Hoy</button>
         </div>
 
         <div class="toolbar">
-          <select id="calMemberFilter" onchange="setCalUserFilter(this.value)" style="width:auto; min-width:200px;">
-            <option value="all" ${state.calUserFilter === 'all' ? 'selected' : ''}>👥 Todo el Equipo (Ver cruces)</option>
-            ${state.users.map(u => `<option value="${u.id}" ${state.calUserFilter === u.id ? 'selected' : ''}>👤 ${escapeHtml(u.nombre_completo || u.email)}</option>`).join('')}
-          </select>
+          <button type="button" class="btn-secondary btn-sm" onclick="openCalendarColorModal()" title="Cambiar mi color en el calendario">
+            <span class="color-dot-indicator" style="background:${myColor.border};"></span>
+            <span>Mi Color</span>
+          </button>
 
           <div style="display:flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden;">
             <button class="btn-sm" style="border:none; cursor:pointer; background:${state.calView === 'mes' ? 'var(--brand-primary)' : '#fff'}; color:${state.calView === 'mes' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setCalView('mes')">Mes</button>
-            <button class="btn-sm" style="border:none; cursor:pointer; background:${state.calView === 'lista' ? 'var(--brand-primary)' : '#fff'}; color:${state.calView === 'lista' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setCalView('lista')">Agenda Lista</button>
+            <button class="btn-sm" style="border:none; cursor:pointer; background:${state.calView === 'lista' ? 'var(--brand-primary)' : '#fff'}; color:${state.calView === 'lista' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setCalView('lista')">Agenda</button>
           </div>
 
-          ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewEventModal()">+ Nueva Reunión / Evento</button>` : ''}
+          ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewEventModal()">+ Nueva Reunión</button>` : ''}
+        </div>
+      </div>
+
+      <!-- LEYENDA DE COLORES POR USUARIO (FILTRO RÁPIDO CON 1 TOQUE) -->
+      <div class="cal-legend-bar">
+        <div class="cal-legend-users">
+          <button type="button" class="cal-user-chip-color ${state.calUserFilter === 'all' ? 'active-filter' : ''}" onclick="setCalUserFilter('all')">
+            <span>👥 Todos (${state.events.length})</span>
+          </button>
+          ${state.users.map(u => {
+            const uCol = getUserColorScheme(u.id);
+            const firstName = (u.nombre_completo || u.email || 'Usuario').split(' ')[0];
+            return `
+              <button type="button" class="cal-user-chip-color ${state.calUserFilter === u.id ? 'active-filter' : ''}" onclick="setCalUserFilter('${u.id}')">
+                <span class="color-dot-indicator" style="background:${uCol.border};"></span>
+                <span>${escapeHtml(firstName)}</span>
+              </button>
+            `;
+          }).join('')}
         </div>
       </div>
 
       ${state.calView === 'mes' ? renderCalendarMonthGrid(year, month, filteredEvents) : renderCalendarListView(filteredEvents)}
+
+      ${perms.canEdit ? `<button type="button" class="cal-fab-mobile" onclick="openNewEventModal()" title="Nueva reunión">+</button>` : ''}
     `;
   }
 
@@ -2785,7 +2895,7 @@
     const prevMonthDays = new Date(year, month, 0).getDate();
     const todayStr = new Date().toISOString().slice(0, 10);
 
-    const dayHeaders = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const dayHeaders = ['LU', 'MA', 'MI', 'JU', 'VI', 'SÁ', 'DO'];
     let cellsHtml = '';
 
     for (let i = startWeekday - 1; i >= 0; i--) {
@@ -2797,23 +2907,28 @@
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const isToday = dateStr === todayStr;
       const dayEvents = eventsList.filter(ev => (ev.fecha_inicio || '').slice(0, 10) === dateStr);
+      const visibleEvents = dayEvents.slice(0, 3);
+      const extraCount = dayEvents.length - visibleEvents.length;
 
       cellsHtml += `
-        <div class="cal-cell ${isToday ? 'today' : ''}">
+        <div class="cal-cell ${isToday ? 'today' : ''}" onclick="openDayAgendaModal('${dateStr}')">
           <div class="cal-cell-top">
             <span class="cal-day-num">${day}</span>
-            <button class="cal-add-mini" title="Agendar este día" onclick="openNewEventModal('', '${dateStr}')">+</button>
+            <button class="cal-add-mini" title="Agendar este día" onclick="event.stopPropagation(); openNewEventModal('', '${dateStr}')">+</button>
           </div>
-          ${dayEvents.map(ev => {
-            const timeLabel = ev.fecha_inicio ? new Date(ev.fecha_inicio).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) : '';
-            const isPresencial = (ev.descripcion || '').includes('[PRESENCIAL]');
-            const cls = ev.estado === 'completado' ? 'completado' : (isPresencial ? 'presencial' : '');
+          ${visibleEvents.map(ev => {
+            const uCol = getUserColorScheme(ev.id_creador);
+            const isCompleted = ev.estado === 'completado';
+            const pillStyle = isCompleted
+              ? `background:#F1F5F9; color:#64748B; border-left-color:#94A3B8; text-decoration:line-through; opacity:0.75;`
+              : `background:${uCol.bg}; color:${uCol.text}; border-left-color:${uCol.border};`;
             return `
-              <div class="cal-event-pill ${cls}" onclick="openEventDetailModal('${ev.id}')" title="${escapeHtml(ev.titulo)}">
-                ${timeLabel} ${isPresencial ? '📍' : '💻'} ${escapeHtml(ev.titulo)}
+              <div class="cal-event-pill" style="${pillStyle}" onclick="event.stopPropagation(); openEventDetailModal('${ev.id}')" title="${escapeHtml(ev.titulo)}">
+                ${escapeHtml(ev.titulo)}
               </div>
             `;
           }).join('')}
+          ${extraCount > 0 ? `<div class="cal-more-pill" onclick="event.stopPropagation(); openDayAgendaModal('${dateStr}')">+${extraCount}</div>` : ''}
         </div>
       `;
     }
@@ -2834,6 +2949,39 @@
     `;
   }
 
+  window.openDayAgendaModal = function (dateStr) {
+    const dayEvents = state.events.filter(ev => (ev.fecha_inicio || '').slice(0, 10) === dateStr);
+    const perms = getRolePerms();
+    const formattedDay = formatDate(dateStr + 'T12:00:00');
+
+    const body = `
+      <div class="form-grid">
+        ${dayEvents.length === 0
+          ? `<p style="font-size:13px; color:var(--text-secondary); text-align:center; padding:12px 0;">No hay reuniones programadas para el ${formattedDay}.</p>`
+          : dayEvents.map(ev => {
+              const uCol = getUserColorScheme(ev.id_creador);
+              const creator = state.users.find(u => u.id === ev.id_creador);
+              const isPresencial = (ev.descripcion || '').includes('[PRESENCIAL]');
+              return `
+                <div onclick="openEventDetailModal('${ev.id}')" style="padding:12px; border-radius:8px; background:${uCol.bg}; border-left:4px solid ${uCol.border}; cursor:pointer;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:${uCol.text}; font-weight:700;">
+                    <span>${formatTimeOnly(ev.fecha_inicio)} – ${formatTimeOnly(ev.fecha_fin)} · ${isPresencial ? '📍 Presencial' : '💻 Online'}</span>
+                    <span>${escapeHtml(creator?.nombre_completo?.split(' ')[0] || '')}</span>
+                  </div>
+                  <div style="font-weight:700; font-size:14px; color:#0F172A; margin-top:4px;">${escapeHtml(ev.titulo)}</div>
+                </div>
+              `;
+            }).join('')
+        }
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cerrar</button>
+          ${perms.canEdit ? `<button type="button" class="btn-primary" onclick="openNewEventModal('', '${dateStr}')">+ Agendar en este día</button>` : ''}
+        </div>
+      </div>
+    `;
+    openModal('Agenda del ' + formattedDay, body);
+  };
+
   function renderCalendarListView(eventsList) {
     return `
       <div class="panel-card">
@@ -2847,7 +2995,7 @@
                 <th>Fecha y Horario</th>
                 <th>Evento / Reunión</th>
                 <th>Modalidad / Ubicación</th>
-                <th>Responsable & Equipo</th>
+                <th>Responsable (Color)</th>
                 <th>Estado</th>
                 <th>Acciones</th>
               </tr>
@@ -2857,6 +3005,7 @@
                 ? `<tr><td colspan="6" style="text-align:center; padding:28px;">No hay eventos registrados para este filtro.</td></tr>`
                 : eventsList.map(ev => {
                     const creator = state.users.find(u => u.id === ev.id_creador);
+                    const uCol = getUserColorScheme(ev.id_creador);
                     const isPresencial = (ev.descripcion || '').includes('[PRESENCIAL]');
                     return `
                       <tr>
@@ -2877,7 +3026,10 @@
                           ${ev.link_reunion ? `<div style="font-size:12px; margin-top:4px;">${escapeHtml(ev.link_reunion)}</div>` : ''}
                         </td>
                         <td>
-                          <div style="font-size:13px; font-weight:600;">${escapeHtml(creator?.nombre_completo || 'Equipo')}</div>
+                          <div style="display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600;">
+                            <span class="color-dot-indicator" style="background:${uCol.border};"></span>
+                            <span>${escapeHtml(creator?.nombre_completo || 'Equipo')}</span>
+                          </div>
                           <div style="font-size:11px; color:var(--text-secondary);">${(ev.participantes_internos || []).length} participantes</div>
                         </td>
                         <td>
@@ -2981,12 +3133,16 @@
         <div class="field-group">
           <label>Participantes Internos (Equipo — evita cruces de agenda)</label>
           <div class="team-checkbox-grid">
-            ${state.users.map(u => `
-              <label class="team-checkbox-item">
-                <input type="checkbox" name="evTeamMember" value="${u.id}" ${u.id === state.user?.id ? 'checked' : ''} style="width:auto;" onchange="checkScheduleConflict()" />
-                <span>${escapeHtml(u.nombre_completo || u.email)}</span>
-              </label>
-            `).join('')}
+            ${state.users.map(u => {
+              const uCol = getUserColorScheme(u.id);
+              return `
+                <label class="team-checkbox-item">
+                  <input type="checkbox" name="evTeamMember" value="${u.id}" ${u.id === state.user?.id ? 'checked' : ''} style="width:auto;" onchange="checkScheduleConflict()" />
+                  <span class="color-dot-indicator" style="background:${uCol.border};"></span>
+                  <span>${escapeHtml(u.nombre_completo || u.email)}</span>
+                </label>
+              `;
+            }).join('')}
           </div>
         </div>
 
@@ -3112,13 +3268,18 @@
     if (!ev) return;
     const isPresencial = (ev.descripcion || '').includes('[PRESENCIAL]');
     const cleanDesc = (ev.descripcion || '').replace('[PRESENCIAL]', '').replace('[ONLINE]', '').trim();
+    const creator = state.users.find(u => u.id === ev.id_creador);
+    const uCol = getUserColorScheme(ev.id_creador);
     const teamNames = (ev.participantes_internos || [])
       .map(uid => state.users.find(u => u.id === uid)?.nombre_completo)
       .filter(Boolean);
 
     const body = `
       <div style="display:flex; flex-direction:column; gap:14px; font-size:14px;">
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="badge" style="background:${uCol.bg}; color:${uCol.text}; border:1px solid ${uCol.border};">
+            ● ${escapeHtml(creator?.nombre_completo || 'Equipo')}
+          </span>
           <span class="badge ${isPresencial ? 'badge-warning' : 'badge-info'}">${isPresencial ? '📍 Presencial' : '💻 Online'}</span>
           <span class="badge ${ev.estado === 'completado' ? 'badge-success' : 'badge-purple'}">${escapeHtml(ev.estado || 'programado')}</span>
         </div>
@@ -3865,6 +4026,161 @@
       showToast('Permite las ventanas emergentes (pop-ups) en tu navegador para ver el PDF', 'error');
     }
   };
+
+  // =========================================================================
+  // HITO 6: CENTRO DE AYUDA, ONBOARDING (<15 MIN) Y SOPORTE IA AUTOMATIZADO
+  // =========================================================================
+  async function renderOperativoAyuda() {
+    setTopbar(
+      'Centro de Ayuda, Onboarding (15 Min) & Soporte IA',
+      'Guía rápida interactiva y especialista técnico disponible 24/7 sin esperar respuestas'
+    );
+
+    const storageKey = `kinetio_onboard_${state.user?.id || 'default'}`;
+    let completedSteps = [];
+    try {
+      completedSteps = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    } catch {
+      completedSteps = [];
+    }
+
+    const onboardingChecklist = [
+      { id: 'step1', title: '1. Configura tu Rubro y Módulos ERP (Min 0–2)', desc: 'Ve a "Rubro & Módulos ERP" y selecciona la plantilla de tu giro de negocio.' },
+      { id: 'step2', title: '2. Carga o Captura tus primeros prospectos (Min 2–5)', desc: 'Usa "Importar Excel/CSV" (Plantilla Oficial o IA) o pega un chat/foto en "Agentes ARM".' },
+      { id: 'step3', title: '3. Mueve tu Pipeline Kanban y revisa tu Forecast (Min 5–8)', desc: 'Arrastra tarjetas entre etapas o usa "⏸️ Recontacto" para pausar clientes con fecha futura.' },
+      { id: 'step4', title: '4. Etiqueta a tu equipo con @Menciones en Ficha 360° (Min 8–10)', desc: 'Abre un cliente, escribe @nombre en una nota y verifica la alerta en la campana superior 🔔.' },
+      { id: 'step5', title: '5. Agenda una reunión en el Calendario Anti-Cruces (Min 10–13)', desc: 'Programa una cita Online o Presencial y comprueba la validación automática de horarios.' },
+      { id: 'step6', title: '6. Genera tu primer Dosier Ejecutivo o Cotización PDF (Min 13–15)', desc: 'Entra a "Propuestas & Cotizador", elige Soles o Dólares, selecciona IGV 18% y descarga tu PDF.' }
+    ];
+
+    const doneCount = completedSteps.length;
+    const pct = Math.round((doneCount / onboardingChecklist.length) * 100);
+
+    const container = document.getElementById('viewContainer');
+    container.innerHTML = `
+      <div class="ficha-grid" style="grid-template-columns: 1fr 1fr;">
+        <!-- COLUMNA IZQUIERDA: ASISTENTE DE SOPORTE IA EN VIVO -->
+        <div>
+          <div class="ai-hero-card">
+            <span class="ai-badge-live">🤖 SOPORTE TÉCNICO AUTÓNOMO 24/7</span>
+            <h2 style="font-size:17px; margin-top:8px;">¿Tienes alguna duda sobre cómo usar Kinetio Core?</h2>
+            <p style="font-size:13px; color:var(--text-secondary); margin-bottom:12px;">
+              Pregúntame cualquier cosa (ej. *"¿Cómo importo mi Excel?"*, *"¿Cómo calculo el IGV en una propuesta?"*, *"¿Qué puede hacer un Vendedor vs Coordinador?"*).
+            </p>
+            <div class="field-group">
+              <textarea id="helpAiQuestion" rows="3" placeholder="Escribe aquí tu consulta operativa..."></textarea>
+            </div>
+            <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div class="toolbar">
+                <button type="button" class="btn-secondary btn-sm" onclick="askPresetHelpQuestion('¿Cómo importo mi archivo Excel o CSV sin usar la plantilla oficial?')">Importar Excel</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="askPresetHelpQuestion('¿Cómo funciona la etapa Recontacto y el Forecast Ponderado?')">Recontacto y Forecast</button>
+              </div>
+              <button type="button" id="btnAskHelpAi" class="btn-primary btn-sm" onclick="submitHelpAiQuestion()">✨ Consultar al Asistente</button>
+            </div>
+            <div id="helpAiAnswerBox" class="ai-output-box hidden"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>Escalamiento Técnico Directo (SLA Garantizado)</h2>
+            </div>
+            <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
+              <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
+              <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
+                <strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com<br>
+                <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
+              </div>
+              <div>
+                <a href="mailto:soporte@kinetiostudio.com?subject=${encodeURIComponent('Solicitud de Soporte — ' + (state.tenant?.nombre_empresa || 'Kinetio Core'))}" class="btn-secondary btn-sm" style="text-decoration:none;">
+                  ✉️ Abrir Ticket por Correo
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: CHECKLIST DE ONBOARDING EN 15 MINUTOS -->
+        <div>
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>Checklist de Puesta en Marcha (< 15 Minutos)</h2>
+              <span class="badge ${pct === 100 ? 'badge-success' : 'badge-purple'}">${doneCount}/${onboardingChecklist.length} (${pct}%)</span>
+            </div>
+            <div class="panel-body">
+              <div class="progress-track" style="margin-bottom:16px;"><div class="progress-fill" style="width:${pct}%;"></div></div>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                ${onboardingChecklist.map(st => {
+                  const checked = completedSteps.includes(st.id);
+                  return `
+                    <label style="display:flex; align-items:flex-start; gap:10px; padding:12px; border:1px solid var(--border-color); border-radius:8px; background:${checked ? '#F0FDF4' : 'var(--bg-page)'}; cursor:pointer;">
+                      <input type="checkbox" ${checked ? 'checked' : ''} style="width:auto; margin-top:3px;" onchange="toggleOnboardingStep('${st.id}')" />
+                      <div>
+                        <strong style="font-size:13.5px; display:block; ${checked ? 'text-decoration:line-through; color:var(--success);' : ''}">${st.title}</strong>
+                        <span style="font-size:12px; color:var(--text-secondary);">${st.desc}</span>
+                      </div>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.toggleOnboardingStep = async function (stepId) {
+    const storageKey = `kinetio_onboard_${state.user?.id || 'default'}`;
+    let list = [];
+    try {
+      list = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    } catch {
+      list = [];
+    }
+    if (list.includes(stepId)) {
+      list = list.filter(x => x !== stepId);
+    } else {
+      list.push(stepId);
+    }
+    localStorage.setItem(storageKey, JSON.stringify(list));
+    await renderOperativoAyuda();
+  };
+
+  window.askPresetHelpQuestion = function (q) {
+    const inp = document.getElementById('helpAiQuestion');
+    if (inp) {
+      inp.value = q;
+      submitHelpAiQuestion();
+    }
+  };
+
+  window.submitHelpAiQuestion = async function () {
+    const q = (document.getElementById('helpAiQuestion')?.value || '').trim();
+    if (!q) {
+      showToast('Escribe primero tu pregunta para el asistente', 'error');
+      return;
+    }
+    const btn = document.getElementById('btnAskHelpAi');
+    const out = document.getElementById('helpAiAnswerBox');
+    btn.disabled = true;
+    btn.textContent = 'Consultando...';
+
+    try {
+      const answer = await callArmAgent('soporte_ayuda', {
+        question: q,
+        userRole: getEffectiveRole(),
+        tenantName: state.tenant?.nombre_empresa || 'Mi Empresa'
+      });
+      out.textContent = answer;
+      out.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error al consultar soporte IA: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Consultar al Asistente';
+    }
+  };
+
 
   // ================= UTILIDADES UI =================
   window.toggleMobileSidebar = function (open) {

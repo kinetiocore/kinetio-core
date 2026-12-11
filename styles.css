@@ -1310,3 +1310,271 @@ tr:hover td {
     padding: 4px;
   }
 }
+
+
+/* ================= REFUERZO RESPONSIVE MOBILE-FIRST (TABLET & SMARTPHONE) ================= */
+@media (max-width: 960px) {
+  .ficha-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .topbar {
+    height: auto;
+    min-height: 64px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .topbar-left h1 {
+    font-size: 16px;
+    line-height: 1.25;
+  }
+
+  .topbar-sub {
+    display: none;
+  }
+
+  .user-meta {
+    display: none;
+  }
+
+  .user-chip {
+    padding: 3px;
+  }
+
+  .notif-dropdown {
+    width: 290px;
+    right: -42px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .kpi-card {
+    padding: 14px;
+  }
+
+  .kpi-value {
+    font-size: 20px;
+  }
+
+  /* Kanban deslizante tipo app nativa en móvil */
+  .kanban-wrapper {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 12px;
+    padding-bottom: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kanban-col {
+    min-width: 270px;
+    max-width: 82vw;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+  }
+
+  /* Calendario estilo Nextcloud adaptado al 100% del ancho móvil */
+  .cal-grid-header,
+  .cal-grid-body {
+    min-width: 0;
+    width: 100%;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .cal-day-name {
+    padding: 6px 2px;
+    font-size: 10px;
+  }
+
+  .cal-cell {
+    min-height: 74px;
+    padding: 3px 2px;
+    gap: 2px;
+    overflow: hidden;
+  }
+
+  .cal-day-num {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .cal-add-mini {
+    display: none;
+  }
+
+  .cal-event-pill {
+    font-size: 9.5px;
+    padding: 2px 3px;
+    border-radius: 3px;
+    border-left-width: 2px;
+    line-height: 1.2;
+  }
+
+  .cal-more-pill {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    padding: 1px 3px;
+  }
+
+  .cal-fab-mobile {
+    display: flex !important;
+  }
+
+  .view-container {
+    overflow-x: hidden;
+  }
+
+  /* Botones cómodos para el pulgar en pantalla táctil */
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-success-soft {
+    min-height: 38px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    border-radius: 16px 16px 12px 12px;
+    max-height: 92vh;
+  }
+
+  .modal-body {
+    padding: 16px;
+  }
+
+  .modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .modal-actions button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* ================= PALETA DE COLORES POR USUARIO Y LEYENDA CALENDARIO ================= */
+.cal-legend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.cal-legend-users {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cal-user-chip-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+
+.cal-user-chip-color:hover {
+  transform: translateY(-1px);
+}
+
+.cal-user-chip-color.active-filter {
+  border-color: var(--brand-primary);
+  background: var(--brand-light);
+}
+
+.color-dot-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.color-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.color-swatch-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+
+.color-swatch-btn:hover {
+  transform: scale(1.12);
+}
+
+.color-swatch-btn.selected {
+  border-color: #0F172A;
+  box-shadow: 0 0 0 2px #FFFFFF inset;
+}
+
+.cal-more-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.cal-more-pill:hover {
+  color: var(--brand-primary);
+}
+
+.cal-fab-mobile {
+  display: none;
+  position: fixed;
+  bottom: 22px;
+  right: 20px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  color: #FFFFFF;
+  font-size: 28px;
+  font-weight: 600;
+  border: none;
+  box-shadow: var(--shadow-lg);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 38;
+}
