@@ -9,10 +9,13 @@
   const state = {
     user: null,
     profile: null,
+    homeTenantId: null,
+    activeTenantId: null,
     tenant: null,
     modules: null,
     isSuperAdmin: false,
-    mode: 'operativo', // 'operativo' (Mi CRM) | 'holding' (Torre de Control Super Admin)
+    isSupportView: false,
+    mode: 'operativo', // 'operativo' | 'holding'
     activeRoute: 'dashboard',
     selectedCompanyId: null,
     companies: [],
@@ -20,13 +23,17 @@
     users: [],
     events: [],
     tasks: [],
+    mentions: [],
+    pendingMentionIds: [],
     draggedCompanyId: null,
     calDate: new Date(),
     calView: 'mes',
     calUserFilter: 'all',
     lastMagicResult: null,
     magicImageBase64: null,
-    magicImageMime: null
+    magicImageMime: null,
+    quoteItems: null,
+    currentFichaContext: null
   };
 
   const PLAN_PRICES = { basico: 79, pro: 139, enterprise: 299 };
@@ -37,13 +44,70 @@
   };
 
   const PIPELINE_STAGES = [
-    { id: 'prospecto', label: 'Prospecto', color: '#64748B' },
-    { id: 'contactado', label: 'Contactado', color: '#0284C7' },
-    { id: 'reunion_agendada', label: 'Reunión', color: '#8B5CF6' },
-    { id: 'cotizacion_enviada', label: 'Cotización', color: '#D97706' },
-    { id: 'negociacion', label: 'Negociación', color: '#6B1FB1' },
-    { id: 'ganado', label: 'Ganado', color: '#16A34A' },
-    { id: 'perdido', label: 'Perdido', color: '#DC2626' }
+    { id: 'prospecto', label: 'Prospecto', color: '#64748B', prob: 0.10 },
+    { id: 'contactado', label: 'Contactado', color: '#0284C7', prob: 0.25 },
+    { id: 'reunion_agendada', label: 'Reunión', color: '#8B5CF6', prob: 0.45 },
+    { id: 'cotizacion_enviada', label: 'Cotización', color: '#D97706', prob: 0.65 },
+    { id: 'negociacion', label: 'Negociación', color: '#6B1FB1', prob: 0.85 },
+    { id: 'ganado', label: 'Ganado', color: '#16A34A', prob: 1.00 },
+    { id: 'perdido', label: 'Perdido', color: '#DC2626', prob: 0.00 }
+  ];
+
+  const ROLE_DEFINITIONS = [
+    {
+      code: 'super_admin',
+      name: 'Super Admin (Holding)',
+      scope: 'Todas las empresas (Multi-Tenant) + Modo Soporte',
+      canExport: true,
+      canEdit: true,
+      canDelete: true,
+      canManageUsers: true
+    },
+    {
+      code: 'admin',
+      name: 'Admin Empresa',
+      scope: 'Control total de su empresa, usuarios, importación y exportación',
+      canExport: true,
+      canEdit: true,
+      canDelete: true,
+      canManageUsers: true
+    },
+    {
+      code: 'coordinador',
+      name: 'Coordinador Comercial',
+      scope: 'Ve todo el equipo, audita Forecast/Churn y reasigna tratos',
+      canExport: true,
+      canEdit: true,
+      canDelete: false,
+      canManageUsers: false
+    },
+    {
+      code: 'vendedor',
+      name: 'Vendedor Ejecutivo',
+      scope: 'Opera sus oportunidades, IA y cotizaciones (Sin exportación masiva)',
+      canExport: false,
+      canEdit: true,
+      canDelete: false,
+      canManageUsers: false
+    },
+    {
+      code: 'postventa',
+      name: 'Postventa / Soporte',
+      scope: 'Clientes Ganados, Ficha 360°, Calendario y Guardián Churn',
+      canExport: false,
+      canEdit: true,
+      canDelete: false,
+      canManageUsers: false
+    },
+    {
+      code: 'invitado',
+      name: 'Invitado (Solo Lectura)',
+      scope: 'Auditoría y consulta de métricas sin crear ni modificar registros',
+      canExport: false,
+      canEdit: false,
+      canDelete: false,
+      canManageUsers: false
+    }
   ];
 
   const RUBRO_TEMPLATES = {
@@ -78,6 +142,16 @@
     { key: 'modulo_rrhh', name: 'Equipo & Comisiones', desc: 'Metas por vendedor, asistencia y cálculo de comisiones.' }
   ];
 
+  function getEffectiveRole() {
+    if (state.isSuperAdmin) return 'super_admin';
+    return (state.profile?.rol || 'vendedor').toLowerCase();
+  }
+
+  function getRolePerms() {
+    const r = getEffectiveRole();
+    return ROLE_DEFINITIONS.find(x => x.code === r) || ROLE_DEFINITIONS[3];
+  }
+
   // ================= HELPER PARA LLAMAR A LOS AGENTES IA =================
   async function callArmAgent(agent, payload) {
     const resp = await fetch('/api/arm-agent', {
@@ -95,6 +169,14 @@
   // ================= INICIALIZACIÓN =================
   document.addEventListener('DOMContentLoaded', async () => {
     bindAuthForm();
+    document.addEventListener('click', (e) => {
+      const wrap = document.querySelector('.notif-wrapper');
+      const dd = document.getElementById('notifDropdown');
+      if (wrap && dd && !wrap.contains(e.target)) {
+        dd.classList.add('hidden');
+      }
+    });
+
     const { data: { session } } = await supabase.auth.getSession();
     if (session) {
       await bootstrapApp(session.user);
@@ -149,6 +231,8 @@
 
     if (profile) {
       state.profile = profile;
+      state.homeTenantId = profile.id_tenant;
+      state.activeTenantId = profile.id_tenant;
       state.isSuperAdmin = profile.rol === 'super_admin';
       document.getElementById('userName').textContent = profile.nombre_completo || user.email;
       document.getElementById('userRole').textContent = (profile.rol || 'usuario').replace('_', ' ');
@@ -164,16 +248,18 @@
     }
 
     await loadTenantContext();
+    await loadUserMentions();
     renderNavigation();
     await navigateTo('dashboard');
   }
 
   async function loadTenantContext() {
-    if (!state.profile || !state.profile.id_tenant) return;
+    const tid = state.activeTenantId;
+    if (!tid) return;
     const { data: tenant } = await supabase
       .from('tenants')
       .select('*')
-      .eq('id', state.profile.id_tenant)
+      .eq('id', tid)
       .single();
 
     if (tenant) {
@@ -181,16 +267,112 @@
       document.getElementById('activeTenantName').textContent = tenant.nombre_empresa || 'Mi Empresa';
     }
 
+    const supBanner = document.getElementById('supportBanner');
+    const supLabel = document.getElementById('supportTenantLabel');
+    if (state.isSupportView && tenant) {
+      supLabel.textContent = tenant.nombre_empresa;
+      supBanner.classList.remove('hidden');
+    } else {
+      supBanner.classList.add('hidden');
+    }
+
     const [{ data: mods }, { data: users }] = await Promise.all([
-      supabase.from('tenant_modules').select('*').eq('id_tenant', state.profile.id_tenant).maybeSingle(),
-      supabase.from('profiles').select('*').eq('id_tenant', state.profile.id_tenant)
+      supabase.from('tenant_modules').select('*').eq('id_tenant', tid).maybeSingle(),
+      supabase.from('profiles').select('*').eq('id_tenant', tid)
     ]);
 
     state.modules = mods || {};
     state.users = users || [];
   }
 
-  // ================= CONMUTADOR MODO DUAL =================
+  // ================= SISTEMA DE NOTIFICACIONES Y @MENCIONES =================
+  async function loadUserMentions() {
+    if (!state.user) return;
+    try {
+      const { data: mentions } = await supabase
+        .from('note_mentions')
+        .select('*')
+        .eq('id_usuario_mencionado', state.user.id)
+        .order('fecha_mencion', { ascending: false })
+        .limit(20);
+
+      state.mentions = mentions || [];
+      renderNotificationsUI();
+    } catch {
+      state.mentions = [];
+    }
+  }
+
+  function renderNotificationsUI() {
+    const unread = state.mentions.filter(m => !m.leido);
+    const badge = document.getElementById('notifBadgeCount');
+    const listBody = document.getElementById('notifListBody');
+    if (!badge || !listBody) return;
+
+    if (unread.length > 0) {
+      badge.textContent = unread.length;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+
+    if (state.mentions.length === 0) {
+      listBody.innerHTML = `<div style="padding:18px; text-align:center; font-size:12px; color:var(--text-muted);">Sin menciones ni alertas por ahora. Usa <strong>@nombre</strong> en cualquier nota para etiquetar a tu equipo.</div>`;
+      return;
+    }
+
+    listBody.innerHTML = state.mentions.map(m => {
+      const author = state.users.find(u => u.id === m.id_usuario_mencionador);
+      return `
+        <div class="notif-item ${!m.leido ? 'unread' : ''}" onclick="openMentionTarget('${m.id}', '${m.id_nota}')">
+          <div style="font-weight:700; color:var(--brand-primary); margin-bottom:2px;">
+            @${escapeHtml(author?.nombre_completo || 'Equipo')} te mencionó
+          </div>
+          <div style="color:var(--text-secondary); font-size:11px;">${formatDateTime(m.fecha_mencion)}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.toggleNotifDropdown = async function () {
+    const dd = document.getElementById('notifDropdown');
+    if (!dd) return;
+    dd.classList.toggle('hidden');
+    if (!dd.classList.contains('hidden')) {
+      await loadUserMentions();
+    }
+  };
+
+  window.openMentionTarget = async function (mentionId, noteId) {
+    document.getElementById('notifDropdown')?.classList.add('hidden');
+    try {
+      await supabase.from('note_mentions').update({ leido: true }).eq('id', mentionId);
+      const { data: note } = await supabase.from('notes').select('id_empresa').eq('id', noteId).maybeSingle();
+      await loadUserMentions();
+      if (note && note.id_empresa) {
+        await navigateTo('ficha', note.id_empresa);
+      }
+    } catch (err) {
+      showToast('No se pudo abrir la mención: ' + err.message, 'error');
+    }
+  };
+
+  window.markAllMentionsRead = async function () {
+    if (!state.user) return;
+    try {
+      await supabase
+        .from('note_mentions')
+        .update({ leido: true })
+        .eq('id_usuario_mencionado', state.user.id)
+        .eq('leido', false);
+      await loadUserMentions();
+      showToast('Notificaciones marcadas como leídas', 'success');
+    } catch (err) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
+
+  // ================= CONMUTADOR MODO DUAL + MODO SOPORTE TENANT =================
   window.switchWorkspaceMode = async function (newMode) {
     if (!state.isSuperAdmin && newMode === 'holding') return;
     state.mode = newMode;
@@ -205,19 +387,30 @@
       pill.className = 'mode-pill holding';
       badge.textContent = 'Torre de Control';
     } else {
-      pill.textContent = 'Modo Operativo';
+      pill.textContent = state.isSupportView ? 'Modo Soporte Empresa' : 'Modo Operativo';
       pill.className = 'mode-pill operativo';
       badge.textContent = 'CRM / ARM / ERP';
     }
 
     renderNavigation();
     await navigateTo('dashboard');
-    showToast(
-      newMode === 'holding'
-        ? 'Torre de Control Holding activa'
-        : 'Espacio Operativo CRM activo: ' + (state.tenant?.nombre_empresa || ''),
-      'success'
-    );
+  };
+
+  window.enterSupportTenantView = async function (tenantId) {
+    if (!state.isSuperAdmin) return;
+    state.activeTenantId = tenantId;
+    state.isSupportView = tenantId !== state.homeTenantId;
+    await loadTenantContext();
+    await switchWorkspaceMode('operativo');
+    showToast('Auditando entorno de: ' + (state.tenant?.nombre_empresa || 'Cliente'), 'info');
+  };
+
+  window.exitSupportTenantView = async function () {
+    state.activeTenantId = state.homeTenantId;
+    state.isSupportView = false;
+    await loadTenantContext();
+    await switchWorkspaceMode('holding');
+    showToast('Regresaste a tu Torre Holding', 'success');
   };
 
   // ================= NAVEGACIÓN UNIFICADA =================
@@ -235,7 +428,7 @@
     } else {
       items = [
         { section: 'MI EMPRESA (CRM / ARM)' },
-        { id: 'dashboard', icon: '📈', label: 'Resumen Ejecutivo' },
+        { id: 'dashboard', icon: '📈', label: 'Resumen & Forecast' },
         { id: 'agentes_ia', icon: '✨', label: 'Agentes ARM (IA)' },
         { id: 'clientes', icon: '👥', label: 'Clientes & Prospectos' },
         { id: 'pipeline', icon: '🎯', label: 'Pipeline Kanban' },
@@ -243,7 +436,7 @@
         { id: 'calendario', icon: '📅', label: 'Calendario Equipo' },
         { id: 'tareas', icon: '✅', label: 'Tareas & Seguimientos' },
         { section: 'ADMINISTRACIÓN' },
-        { id: 'usuarios', icon: '🛡️', label: 'Equipo & Roles' },
+        { id: 'usuarios', icon: '🛡️', label: 'Equipo & Matriz Roles' },
         { id: 'configuracion', icon: '⚙️', label: 'Rubro & Módulos ERP' }
       ];
     }
@@ -293,10 +486,10 @@
   }
 
   // =========================================================================
-  // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN)
+  // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio', 'Supervisión global de empresas clientes, ingresos MRR y pruebas activas');
+    setTopbar('Torre de Control — Kinetio Studio', 'Supervisión global de empresas clientes, ingresos MRR y soporte multi-tenant');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -353,14 +546,17 @@
                   <tr>
                     <td>
                       <strong>${escapeHtml(t.nombre_empresa || 'Sin nombre')}</strong>
-                      <div style="font-size:12px; color:var(--text-secondary);">${t.id === state.profile?.id_tenant ? '⭐ Tenant Fundador (Uso propio sin costo)' : 'Cliente SaaS'}</div>
+                      <div style="font-size:12px; color:var(--text-secondary);">${t.id === state.homeTenantId ? '⭐ Tenant Fundador (Uso propio sin costo)' : 'Cliente SaaS'}</div>
                     </td>
                     <td><span class="badge badge-purple">${PLAN_LABELS[t.plan] || t.plan || 'Start'}</span></td>
                     <td><span class="badge ${t.estado === 'activo' ? 'badge-success' : 'badge-warning'}">${t.estado || 'activo'}</span></td>
                     <td>${t.limite_usuarios >= 999 ? 'Ilimitados' : (t.limite_usuarios || 3) + ' usuarios'}</td>
                     <td style="font-size:13px; color:var(--text-secondary);">${formatDate(t.fecha_creacion)}</td>
                     <td>
-                      <button class="btn-secondary btn-sm" onclick="openEditTenantModal('${t.id}')">Gestionar</button>
+                      <div class="toolbar">
+                        <button class="btn-secondary btn-sm" onclick="enterSupportTenantView('${t.id}')">👁️ Entrar como Soporte</button>
+                        <button class="btn-secondary btn-sm" onclick="openEditTenantModal('${t.id}')">Gestionar</button>
+                      </div>
                     </td>
                   </tr>
                 `).join('')
@@ -374,7 +570,7 @@
 
   async function renderHoldingTenants() {
     await renderHoldingDashboard();
-    setTopbar('Empresas Clientes (Tenants)', 'Alta, edición de planes, límites y pruebas gratuitas por empresa');
+    setTopbar('Empresas Clientes (Tenants)', 'Alta, edición de planes, límites y acceso directo de soporte');
   }
 
   async function renderHoldingModules() {
@@ -422,7 +618,7 @@
           <div class="field-group">
             <label>Plan Comercial</label>
             <select id="newTenantPlan">
-              <option value="basico">Plan Start — S/ 79 ($22) · 3 usuarios</option>
+              <option value="basico">Plan Start — S/ 79 ($23) · 3 usuarios</option>
               <option value="pro" selected>Plan Pro — S/ 139 ($40) · 10 usuarios</option>
               <option value="enterprise">Plan Business — S/ 299 ($86) · Ilimitado</option>
             </select>
@@ -495,7 +691,7 @@
           <div class="field-group">
             <label>Plan Comercial</label>
             <select id="editTenantPlan">
-              <option value="basico" ${t.plan === 'basico' ? 'selected' : ''}>Plan Start (S/ 79 · $22)</option>
+              <option value="basico" ${t.plan === 'basico' ? 'selected' : ''}>Plan Start (S/ 79 · $23)</option>
               <option value="pro" ${t.plan === 'pro' ? 'selected' : ''}>Plan Pro (S/ 139 · $40)</option>
               <option value="enterprise" ${t.plan === 'enterprise' ? 'selected' : ''}>Plan Business (S/ 299 · $86)</option>
             </select>
@@ -542,51 +738,91 @@
   };
 
   // =========================================================================
-  // MODO 2: CRM OPERATIVO — RESUMEN EJECUTIVO + PRIORIZADOR IA
+  // CÁLCULO DE MÉTRICAS COMERCIALES (FORECAST PONDERADO, ARPU, ROTTING DEALS)
+  // =========================================================================
+  function getDaysInactive(company) {
+    const refDate = company.fecha_actualizacion || company.fecha_creacion;
+    if (!refDate) return 0;
+    const diffMs = Date.now() - new Date(refDate).getTime();
+    return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+  }
+
+  function computeCommercialMetrics(companiesList) {
+    const activeDeals = companiesList.filter(c => c.etapa_pipeline !== 'perdido');
+    const bruto = activeDeals.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
+
+    const forecastPonderado = activeDeals.reduce((s, c) => {
+      const st = PIPELINE_STAGES.find(x => x.id === c.etapa_pipeline);
+      const prob = st ? st.prob : 0.1;
+      return s + (Number(c.valor_estimado) || 0) * prob;
+    }, 0);
+
+    const ganados = companiesList.filter(c => c.etapa_pipeline === 'ganado');
+    const valorGanado = ganados.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
+    const arpu = ganados.length > 0 ? (valorGanado / ganados.length) : 0;
+
+    const estancados = companiesList.filter(c => {
+      if (c.etapa_pipeline === 'ganado' || c.etapa_pipeline === 'perdido') return false;
+      return getDaysInactive(c) >= 5;
+    });
+
+    return { bruto, forecastPonderado, ganados, valorGanado, arpu, estancados };
+  }
+
+  function filterCompaniesByRole(list) {
+    const role = getEffectiveRole();
+    if (role === 'postventa') {
+      return list.filter(c => c.etapa_pipeline === 'ganado' || c.estado === 'activo');
+    }
+    return list;
+  }
+
+  // =========================================================================
+  // MODO 2: CRM OPERATIVO — RESUMEN EJECUTIVO, FORECAST, ARPU & RIESGO CHURN
   // =========================================================================
   async function renderOperativoDashboard() {
     setTopbar(
-      'Resumen Ejecutivo — ' + (state.tenant?.nombre_empresa || 'Mi Empresa'),
-      'Pulso comercial en tiempo real, cartera activa y prioridades del día'
+      'Resumen Ejecutivo & Forecast — ' + (state.tenant?.nombre_empresa || 'Mi Empresa'),
+      'Proyección ponderada de cierre, ticket promedio (ARPU), tratos estancados y prioridades IA'
     );
 
-    const tenantId = state.profile?.id_tenant;
+    const tenantId = state.activeTenantId;
     const [{ data: companies }, { data: events }, { data: tasks }] = await Promise.all([
       supabase.from('companies').select('*').eq('id_tenant', tenantId).order('fecha_creacion', { ascending: false }),
       supabase.from('events').select('*').eq('id_tenant', tenantId).eq('estado', 'programado').order('fecha_inicio', { ascending: true }),
-      supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).eq('estado_tarea', 'pendiente').order('fecha_vencimiento', { ascending: true })
+      supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).order('fecha_vencimiento', { ascending: true })
     ]);
 
-    state.companies = companies || [];
+    state.companies = filterCompaniesByRole(companies || []);
     state.events = events || [];
     state.tasks = tasks || [];
 
-    const totalValor = state.companies.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
-    const ganados = state.companies.filter(c => c.etapa_pipeline === 'ganado');
-    const valorGanado = ganados.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
+    const pendingTasks = state.tasks.filter(t => t.estado_tarea === 'pendiente');
+    const metrics = computeCommercialMetrics(state.companies);
+    const perms = getRolePerms();
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">CARTERA TOTAL EN PIPELINE</div>
-          <div class="kpi-value">S/ ${totalValor.toFixed(2)}</div>
-          <div class="kpi-foot">${state.companies.length} empresas / prospectos registrados</div>
+          <div class="kpi-label">FORECAST PONDERADO (CIERRE REAL)</div>
+          <div class="kpi-value" style="color:var(--brand-primary);">S/ ${metrics.forecastPonderado.toFixed(2)}</div>
+          <div class="kpi-foot">De S/ ${metrics.bruto.toFixed(2)} en cartera bruta</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">REUNIONES EN CALENDARIO</div>
-          <div class="kpi-value">${state.events.length}</div>
-          <div class="kpi-foot"><span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('calendario')">Ver calendario de equipo →</span></div>
+          <div class="kpi-label">VENTAS GANADAS & ARPU</div>
+          <div class="kpi-value" style="color:var(--success);">S/ ${metrics.valorGanado.toFixed(2)}</div>
+          <div class="kpi-foot">${metrics.ganados.length} ganados · ARPU: <strong>S/ ${metrics.arpu.toFixed(0)}</strong></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">TAREAS COMERCIALES PENDIENTES</div>
-          <div class="kpi-value">${state.tasks.length}</div>
-          <div class="kpi-foot"><span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('tareas')">Gestionar seguimientos →</span></div>
+          <div class="kpi-label">ALERTA TRATOS ESTANCADOS (CHURN)</div>
+          <div class="kpi-value" style="color:${metrics.estancados.length > 0 ? 'var(--danger)' : 'var(--text-primary)'};">${metrics.estancados.length}</div>
+          <div class="kpi-foot">Más de 5 días sin actividad registrada</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">VENTAS CERRADAS (GANADAS)</div>
-          <div class="kpi-value" style="color:var(--success);">S/ ${valorGanado.toFixed(2)}</div>
-          <div class="kpi-foot">${ganados.length} clientes ganados</div>
+          <div class="kpi-label">AGENDA & TAREAS ACTIVAS</div>
+          <div class="kpi-value">${state.events.length} · ${pendingTasks.length}</div>
+          <div class="kpi-foot"><span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('calendario')">Reuniones</span> · <span style="color:var(--brand-primary); cursor:pointer; font-weight:600;" onclick="navigateTo('tareas')">Tareas</span></div>
         </div>
       </div>
 
@@ -595,11 +831,11 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
             <span class="ai-badge-live">✨ CEREBRO ARM ACTIVO</span>
-            <h2 style="font-size:17px; margin-top:8px;">¿Por dónde empezamos hoy para cerrar más ventas?</h2>
-            <p style="font-size:13px; color:var(--text-secondary);">Usa la Captura Mágica para registrar un chat de WhatsApp en 5 segundos o pide tus 3 prioridades del día.</p>
+            <h2 style="font-size:17px; margin-top:8px;">¿Por dónde empezamos hoy para maximizar tu Forecast?</h2>
+            <p style="font-size:13px; color:var(--text-secondary);">Captura un chat/foto en segundos o pide al Agente 2 tus 3 cierres prioritarios de hoy.</p>
           </div>
           <div class="toolbar">
-            <button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">⚡ Captura Mágica (Pegar Chat)</button>
+            ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">⚡ Captura Mágica (Texto/Foto)</button>` : ''}
             <button id="btnDashPrioritize" class="btn-primary btn-sm" onclick="runDailyPrioritizer('dashPrioritizerOut', 'btnDashPrioritize')">🎯 Ver Mis 3 Prioridades Hoy</button>
           </div>
         </div>
@@ -608,10 +844,10 @@
 
       <div class="panel-card">
         <div class="panel-header">
-          <h2>Últimos Prospectos y Clientes</h2>
+          <h2>Salud de Cartera y Avance de Tareas</h2>
           <div class="toolbar">
             <button class="btn-secondary btn-sm" onclick="navigateTo('pipeline')">Ver Pipeline Kanban</button>
-            <button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente / Prospecto</button>
+            ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente / Prospecto</button>` : ''}
           </div>
         </div>
         <div class="table-responsive">
@@ -619,31 +855,50 @@
             <thead>
               <tr>
                 <th>Empresa / Razón Social</th>
-                <th>RUC / DNI</th>
-                <th>Etapa Comercial</th>
+                <th>Etapa & Probabilidad</th>
                 <th>Valor Estimado</th>
-                <th>Origen</th>
+                <th>Avance Tareas</th>
+                <th>Salud / Actividad</th>
                 <th>Ficha</th>
               </tr>
             </thead>
             <tbody>
               ${state.companies.length === 0
                 ? `<tr><td colspan="6" style="text-align:center; padding:28px;">Aún no tienes clientes registrados. Usa <strong>Captura Mágica IA</strong> o haz clic en <strong>+ Nuevo Cliente / Prospecto</strong>.</td></tr>`
-                : state.companies.slice(0, 8).map(c => `
-                  <tr>
-                    <td>
-                      <strong style="cursor:pointer; color:var(--brand-primary);" onclick="navigateTo('ficha', '${c.id}')">${escapeHtml(c.nombre_fantasia || c.razon_social)}</strong>
-                      <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(c.razon_social)}</div>
-                    </td>
-                    <td>${escapeHtml(c.ruc_dni || '—')}</td>
-                    <td><span class="badge badge-purple">${escapeHtml(c.etapa_pipeline || 'prospecto')}</span></td>
-                    <td><strong>S/ ${(Number(c.valor_estimado) || 0).toFixed(2)}</strong></td>
-                    <td><span class="badge badge-neutral">${escapeHtml(c.origen || 'Directo')}</span></td>
-                    <td>
-                      <button class="btn-secondary btn-sm" onclick="navigateTo('ficha', '${c.id}')">Abrir 360°</button>
-                    </td>
-                  </tr>
-                `).join('')
+                : state.companies.slice(0, 10).map(c => {
+                    const stObj = PIPELINE_STAGES.find(x => x.id === c.etapa_pipeline) || PIPELINE_STAGES[0];
+                    const compTasks = state.tasks.filter(t => t.id_empresa === c.id);
+                    const doneTasks = compTasks.filter(t => t.estado_tarea === 'completada');
+                    const pct = compTasks.length > 0 ? Math.round((doneTasks.length / compTasks.length) * 100) : 0;
+                    const daysIdle = getDaysInactive(c);
+                    const isStale = c.etapa_pipeline !== 'ganado' && c.etapa_pipeline !== 'perdido' && daysIdle >= 5;
+
+                    return `
+                      <tr>
+                        <td>
+                          <strong style="cursor:pointer; color:var(--brand-primary);" onclick="navigateTo('ficha', '${c.id}')">${escapeHtml(c.nombre_fantasia || c.razon_social)}</strong>
+                          <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(c.ruc_dni || 'Sin RUC/DNI')}</div>
+                        </td>
+                        <td>
+                          <span class="badge badge-purple">${stObj.label} (${Math.round(stObj.prob * 100)}%)</span>
+                        </td>
+                        <td><strong>S/ ${(Number(c.valor_estimado) || 0).toFixed(2)}</strong></td>
+                        <td style="min-width:130px;">
+                          <div style="font-size:11px; color:var(--text-secondary); margin-bottom:4px;">${doneTasks.length}/${compTasks.length} hitos (${pct}%)</div>
+                          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+                        </td>
+                        <td>
+                          ${isStale
+                            ? `<span class="badge badge-danger">⚠️ ${daysIdle}d sin mov.</span>`
+                            : `<span class="badge badge-success">Activo (${daysIdle}d)</span>`
+                          }
+                        </td>
+                        <td>
+                          <button class="btn-secondary btn-sm" onclick="navigateTo('ficha', '${c.id}')">Ficha 360°</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')
               }
             </tbody>
           </table>
@@ -653,382 +908,18 @@
   }
 
   // =========================================================================
-  // HITO 3: CENTRO DE AGENTES ARM CON IA GRATUITA EN VIVO
-  // =========================================================================
-  async function renderOperativoAgentesIA() {
-    state.magicImageBase64 = null;
-    state.magicImageMime = null;
-    setTopbar('Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de 4 agentes IA trabajando 24/7 sin fricción operativa');
-
-    const tenantId = state.profile?.id_tenant;
-    if (!state.companies.length) {
-      const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId);
-      state.companies = companies || [];
-    }
-    if (!state.tasks.length) {
-      const { data: tasks } = await supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).eq('estado_tarea', 'pendiente');
-      state.tasks = tasks || [];
-    }
-
-    const container = document.getElementById('viewContainer');
-    container.innerHTML = `
-      <!-- AGENTE 1: CAPTURA MÁGICA CERO-FRICCIÓN (TEXTO + IMAGEN) -->
-      <div class="panel-card">
-        <div class="panel-header">
-          <div>
-            <h2>🤖 Agente 1: Capturador Cero-Fricción ("Pegar Texto o Imagen")</h2>
-            <p style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Pega un chat de WhatsApp, o pega/sube una foto de tarjeta de presentación, captura de chat o ficha RUC.</p>
-          </div>
-          <span class="ai-badge-live">Multimodal · Gemini Vision</span>
-        </div>
-        <div class="panel-body">
-          <div class="field-group">
-            <textarea id="magicCaptureInput" rows="3" onpaste="handleMagicPasteImage(event)" placeholder="Pega texto aquí o presiona Ctrl+V para pegar una captura de pantalla / foto..."></textarea>
-          </div>
-
-          <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div class="toolbar">
-              <input type="file" id="magicImageFile" accept="image/*" class="hidden" onchange="handleMagicFileSelect(event)" />
-              <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('magicImageFile').click()">🖼️ Subir Foto / Captura</button>
-              <span style="font-size:12px; color:var(--text-muted);">o pega una imagen con Ctrl + V</span>
-            </div>
-            <button id="btnRunMagicCapture" class="btn-primary" onclick="runMagicCaptureAgent()">✨ Extraer Datos con IA</button>
-          </div>
-
-          <div id="magicImagePreviewBox" class="hidden" style="margin-top:12px; padding:10px; border:1px dashed var(--brand-primary); border-radius:8px; background:var(--brand-light); display:flex; align-items:center; justify-content:space-between; gap:12px;">
-            <div style="display:flex; align-items:center; gap:12px;">
-              <img id="magicImageThumb" src="" alt="Vista previa" style="max-height:72px; border-radius:6px; border:1px solid var(--border-color);" />
-              <span style="font-size:12px; font-weight:600; color:var(--brand-primary);">Imagen lista para analizar con IA</span>
-            </div>
-            <button type="button" class="btn-danger btn-sm" onclick="clearMagicImage()">Quitar</button>
-          </div>
-
-          <div id="magicCapturePreview" class="hidden" style="margin-top:18px; padding-top:18px; border-top:1px solid var(--border-color);"></div>
-        </div>
-      </div>
-
-      <!-- AGENTE 2 Y AGENTE 4 EN PARALELO -->
-      <div class="form-row-2" style="align-items:start;">
-        <!-- AGENTE 2: PRIORIZADOR DIARIO -->
-        <div class="panel-card">
-          <div class="panel-header">
-            <h2>🎯 Agente 2: Priorizador Diario</h2>
-            <button id="btnAgent2" class="btn-primary btn-sm" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Analizar Cartera Hoy</button>
-          </div>
-          <div class="panel-body">
-            <p style="font-size:13px; color:var(--text-secondary);">Evalúa tus oportunidades activas y tareas pendientes para indicarte las 3 acciones que más dinero te van a cerrar hoy.</p>
-            <div id="agent2Output" class="ai-output-box hidden"></div>
-          </div>
-        </div>
-
-        <!-- AGENTE 4: GUARDIÁN POSTVENTA & UPGRADE -->
-        <div class="panel-card">
-          <div class="panel-header">
-            <h2>🛡️ Agente 4: Guardián Postventa & Upgrade</h2>
-            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Retención y Upsell</button>
-          </div>
-          <div class="panel-body">
-            <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono (Churn) y cuentas listas para subir de plan o adquirir módulos ERP.</p>
-            <div id="agent4Output" class="ai-output-box hidden"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- AGENTE 3: REFERENCIA RÁPIDA -->
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2>💬 Agente 3: Copiloto de Cierre WhatsApp & Email</h2>
-          <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">Ir a Clientes (Ficha 360°)</button>
-        </div>
-        <div class="panel-body">
-          <p style="font-size:13px; color:var(--text-secondary);">
-            El <strong>Agente 3</strong> vive directamente dentro de la <strong>Ficha 360° de cada cliente</strong>: lee sus últimas notas, reuniones y etapa comercial para redactar con 1 clic el mensaje exacto de seguimiento listo para abrir en WhatsApp o enviar por correo.
-          </p>
-        </div>
-      </div>
-    `;
-  }
-
-  window.handleMagicPasteImage = function (e) {
-    const items = e.clipboardData?.items || [];
-    for (let item of items) {
-      if (item.type && item.type.startsWith('image/')) {
-        const file = item.getAsFile();
-        if (file) {
-          loadMagicImageFile(file);
-        }
-        break;
-      }
-    }
-  };
-
-  window.handleMagicFileSelect = function (e) {
-    const file = e.target.files?.[0];
-    if (file) loadMagicImageFile(file);
-  };
-
-  function loadMagicImageFile(file) {
-    const reader = new FileReader();
-    reader.onload = function (ev) {
-      state.magicImageBase64 = ev.target.result;
-      state.magicImageMime = file.type || 'image/png';
-      const box = document.getElementById('magicImagePreviewBox');
-      const img = document.getElementById('magicImageThumb');
-      if (img && box) {
-        img.src = state.magicImageBase64;
-        box.classList.remove('hidden');
-      }
-      showToast('Imagen cargada para análisis IA', 'success');
-    };
-    reader.readAsDataURL(file);
-  }
-
-  window.clearMagicImage = function () {
-    state.magicImageBase64 = null;
-    state.magicImageMime = null;
-    const box = document.getElementById('magicImagePreviewBox');
-    const inp = document.getElementById('magicImageFile');
-    if (box) box.classList.add('hidden');
-    if (inp) inp.value = '';
-  };
-
-  window.runMagicCaptureAgent = async function () {
-    const rawText = (document.getElementById('magicCaptureInput')?.value || '').trim();
-    if (!rawText && !state.magicImageBase64) {
-      showToast('Pega un texto o sube/pega una imagen para analizar', 'error');
-      return;
-    }
-
-    const btn = document.getElementById('btnRunMagicCapture');
-    const preview = document.getElementById('magicCapturePreview');
-    btn.disabled = true;
-    btn.textContent = state.magicImageBase64 ? 'Leyendo imagen y texto con IA...' : 'Analizando texto con IA...';
-
-    try {
-      const res = await callArmAgent('captura_magica', {
-        rawText,
-        imageBase64: state.magicImageBase64,
-        imageMimeType: state.magicImageMime
-      });
-      state.lastMagicResult = res;
-
-      preview.classList.remove('hidden');
-      preview.innerHTML = `
-        <h3 style="font-size:15px; margin-bottom:12px; color:var(--brand-primary);">✅ Datos Detectados por el Agente 1 (Verifica y guarda en 1 clic):</h3>
-        <div class="form-grid">
-          <div class="form-row-2">
-            <div class="field-group">
-              <label>Razón Social / Empresa *</label>
-              <input type="text" id="mgRazon" value="${escapeHtml(res.razon_social || '')}" required />
-            </div>
-            <div class="field-group">
-              <label>Nombre Comercial</label>
-              <input type="text" id="mgFantasia" value="${escapeHtml(res.nombre_fantasia || '')}" />
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div class="field-group">
-              <label>RUC / DNI</label>
-              <input type="text" id="mgRuc" value="${escapeHtml(res.ruc_dni || '')}" />
-            </div>
-            <div class="field-group">
-              <label>Valor Estimado (S/)</label>
-              <input type="number" step="0.01" id="mgValor" value="${Number(res.valor_estimado) || 149}" />
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div class="field-group">
-              <label>Contacto Detectado</label>
-              <input type="text" id="mgCtNombre" value="${escapeHtml(res.contacto_nombre || '')}" />
-            </div>
-            <div class="field-group">
-              <label>Teléfono / WhatsApp</label>
-              <input type="text" id="mgCtTel" value="${escapeHtml(res.contacto_telefono || '')}" />
-            </div>
-          </div>
-          <div class="field-group">
-            <label>Resumen de Necesidad (Se guardará en el Timeline)</label>
-            <textarea id="mgResumen" rows="2">${escapeHtml(res.resumen_necesidad || '')}</textarea>
-          </div>
-          <div class="field-group">
-            <label>Próxima Tarea Sugerida por la IA</label>
-            <input type="text" id="mgTarea" value="${escapeHtml(res.proxima_tarea || '')}" />
-          </div>
-          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
-            <button type="button" class="btn-primary" onclick="commitMagicCaptureToSupabase()">💾 Crear Empresa + Contacto + Tarea Ahora</button>
-          </div>
-        </div>
-      `;
-      showToast('Datos extraídos correctamente por el Agente 1', 'success');
-    } catch (err) {
-      showToast('Error Agente 1: ' + err.message, 'error');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '✨ Extraer Datos con IA';
-    }
-  };
-
-  window.commitMagicCaptureToSupabase = async function () {
-    const razon = (document.getElementById('mgRazon')?.value || '').trim();
-    if (!razon) {
-      showToast('Ingresa al menos la Razón Social o nombre del cliente', 'error');
-      return;
-    }
-
-    try {
-      const { data: comp, error: compErr } = await supabase
-        .from('companies')
-        .insert([{
-          id_tenant: state.profile.id_tenant,
-          razon_social: razon,
-          nombre_fantasia: (document.getElementById('mgFantasia')?.value || '').trim(),
-          ruc_dni: (document.getElementById('mgRuc')?.value || '').trim() || null,
-          etapa_pipeline: 'prospecto',
-          estado: 'prospecto',
-          valor_estimado: parseFloat(document.getElementById('mgValor')?.value) || 0,
-          origen: 'WhatsApp (IA)',
-          id_usuario_creador: state.user.id
-        }])
-        .select()
-        .single();
-
-      if (compErr) throw compErr;
-
-      const ctNombre = (document.getElementById('mgCtNombre')?.value || '').trim();
-      const ctTel = (document.getElementById('mgCtTel')?.value || '').trim();
-      let contactId = null;
-
-      if (ctNombre || ctTel) {
-        const { data: ct } = await supabase
-          .from('contacts')
-          .insert([{
-            id_empresa: comp.id,
-            id_tenant: state.profile.id_tenant,
-            nombre_completo: ctNombre || razon,
-            cargo: state.lastMagicResult?.contacto_cargo || '',
-            telefono: ctTel,
-            email: state.lastMagicResult?.contacto_email || '',
-            es_contacto_principal: true
-          }])
-          .select()
-          .single();
-        if (ct) contactId = ct.id;
-      }
-
-      const resumen = (document.getElementById('mgResumen')?.value || '').trim();
-      if (resumen) {
-        await supabase.from('notes').insert([{
-          id_tenant: state.profile.id_tenant,
-          id_empresa: comp.id,
-          id_contacto: contactId,
-          contenido: '[Captura Mágica IA] ' + resumen,
-          tipo: 'nota',
-          es_tarea: false,
-          id_usuario_autor: state.user.id
-        }]);
-      }
-
-      const tarea = (document.getElementById('mgTarea')?.value || '').trim();
-      if (tarea) {
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        tomorrow.setHours(10, 0, 0, 0);
-        await supabase.from('notes').insert([{
-          id_tenant: state.profile.id_tenant,
-          id_empresa: comp.id,
-          id_contacto: contactId,
-          contenido: tarea,
-          tipo: 'tarea',
-          es_tarea: true,
-          fecha_vencimiento: tomorrow.toISOString(),
-          estado_tarea: 'pendiente',
-          id_usuario_autor: state.user.id
-        }]);
-      }
-
-      showToast('¡Ficha 360°, contacto y tarea creados automáticamente!', 'success');
-      await navigateTo('ficha', comp.id);
-    } catch (err) {
-      showToast('Error al guardar en base de datos: ' + err.message, 'error');
-    }
-  };
-
-  window.runDailyPrioritizer = async function (outputBoxId, btnId) {
-    const btn = document.getElementById(btnId);
-    const out = document.getElementById(outputBoxId);
-    if (!btn || !out) return;
-
-    btn.disabled = true;
-    const origText = btn.textContent;
-    btn.textContent = 'Analizando prioridades...';
-
-    try {
-      const compactCompanies = state.companies.map(c => ({
-        empresa: c.nombre_fantasia || c.razon_social,
-        etapa: c.etapa_pipeline,
-        valor: c.valor_estimado,
-        estado: c.estado,
-        ultima_actualizacion: c.fecha_actualizacion
-      }));
-      const compactTasks = state.tasks.slice(0, 10).map(t => ({
-        tarea: t.contenido,
-        vence: t.fecha_vencimiento
-      }));
-
-      const text = await callArmAgent('priorizador_diario', {
-        companies: compactCompanies,
-        tasks: compactTasks
-      });
-
-      out.textContent = text;
-      out.classList.remove('hidden');
-    } catch (err) {
-      showToast('Error Agente 2: ' + err.message, 'error');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = origText;
-    }
-  };
-
-  window.runGuardianAgent = async function () {
-    const btn = document.getElementById('btnAgent4');
-    const out = document.getElementById('agent4Output');
-    btn.disabled = true;
-    btn.textContent = 'Auditando cuentas...';
-
-    try {
-      const compactCompanies = state.companies.map(c => ({
-        empresa: c.nombre_fantasia || c.razon_social,
-        etapa: c.etapa_pipeline,
-        valor: c.valor_estimado,
-        estado: c.estado,
-        creado: c.fecha_creacion,
-        actualizado: c.fecha_actualizacion
-      }));
-
-      const text = await callArmAgent('guardian_postventa', { companies: compactCompanies });
-      out.textContent = text;
-      out.classList.remove('hidden');
-    } catch (err) {
-      showToast('Error Agente 4: ' + err.message, 'error');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Auditar Retención y Upsell';
-    }
-  };
-
-  // =========================================================================
-  // DIRECTORIO Y FICHA 360° (CON AGENTE 3: COPILOTO DE CIERRE INTEGRADO)
+  // DIRECTORIO DE CLIENTES (CON PROTECCIÓN ANTI-EXPORTACIÓN PARA VENDEDORES)
   // =========================================================================
   async function renderOperativoClientes() {
-    setTopbar('Directorio de Clientes y Prospectos', 'Haz clic en cualquier cliente para abrir su Ficha 360°, contactos y Copiloto IA');
-    const tenantId = state.profile?.id_tenant;
+    setTopbar('Directorio de Clientes y Prospectos', 'Gestión centralizada con validación anti-duplicados de RUC/DNI y control por rol');
+    const tenantId = state.activeTenantId;
     const { data: companies } = await supabase
       .from('companies')
       .select('*')
       .eq('id_tenant', tenantId)
       .order('fecha_creacion', { ascending: false });
-    state.companies = companies || [];
+    state.companies = filterCompaniesByRole(companies || []);
+    const perms = getRolePerms();
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
@@ -1038,8 +929,12 @@
             <input type="text" id="clientSearchInput" placeholder="Buscar por nombre, razón social o RUC/DNI..." style="max-width:340px;" oninput="filterClientsTable()" />
           </div>
           <div class="toolbar">
-            <button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">✨ Captura Mágica IA</button>
-            <button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente / Prospecto</button>
+            ${perms.canExport
+              ? `<button class="btn-secondary btn-sm" onclick="exportClientsCSV()">📤 Exportar CSV</button>`
+              : `<span class="badge badge-neutral" title="Solo Admin o Coordinador pueden exportar masivamente">🔒 Exportación protegida</span>`
+            }
+            ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">✨ Captura Mágica IA</button>` : ''}
+            ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente / Prospecto</button>` : ''}
           </div>
         </div>
         <div id="clientsTableWrapper" class="table-responsive"></div>
@@ -1047,6 +942,34 @@
     `;
     renderClientsRows(state.companies);
   }
+
+  window.exportClientsCSV = function () {
+    const perms = getRolePerms();
+    if (!perms.canExport) {
+      showToast('Tu rol no tiene permisos para exportar la base de datos', 'error');
+      return;
+    }
+    const headers = ['Razon_Social', 'Nombre_Comercial', 'RUC_o_DNI', 'Etapa_Comercial', 'Estado', 'Valor_Estimado_Soles', 'Origen'];
+    const rows = state.companies.map(c => [
+      `"${(c.razon_social || '').replace(/"/g, '""')}"`,
+      `"${(c.nombre_fantasia || '').replace(/"/g, '""')}"`,
+      `"${c.ruc_dni || ''}"`,
+      `"${c.etapa_pipeline || ''}"`,
+      `"${c.estado || ''}"`,
+      Number(c.valor_estimado) || 0,
+      `"${c.origen || ''}"`
+    ].join(','));
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Kinetio_Core_Clientes_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Base de clientes exportada correctamente', 'success');
+  };
 
   function renderClientsRows(list) {
     const wrap = document.getElementById('clientsTableWrapper');
@@ -1099,6 +1022,11 @@
   };
 
   window.openNewClientModal = function () {
+    const perms = getRolePerms();
+    if (!perms.canEdit) {
+      showToast('Tu rol es de solo lectura', 'error');
+      return;
+    }
     const body = `
       <form id="formNewClient" class="form-grid">
         <div class="field-group">
@@ -1119,17 +1047,17 @@
           <div class="field-group">
             <label>Etapa Inicial</label>
             <select id="cliEtapa">
-              <option value="prospecto">Prospecto</option>
-              <option value="contactado">Contactado</option>
-              <option value="reunion_agendada">Reunión Agendada</option>
-              <option value="cotizacion_enviada">Cotización Enviada</option>
-              <option value="negociacion">Negociación</option>
-              <option value="ganado">Cliente Ganado</option>
+              <option value="prospecto">Prospecto (10%)</option>
+              <option value="contactado">Contactado (25%)</option>
+              <option value="reunion_agendada">Reunión Agendada (45%)</option>
+              <option value="cotizacion_enviada">Cotización Enviada (65%)</option>
+              <option value="negociacion">Negociación (85%)</option>
+              <option value="ganado">Cliente Ganado (100%)</option>
             </select>
           </div>
           <div class="field-group">
             <label>Valor Estimado (S/)</label>
-            <input type="number" id="cliValor" step="0.01" value="139" />
+            <input type="number" id="cliValor" step="1" value="139" />
           </div>
         </div>
         <div class="field-group">
@@ -1157,8 +1085,15 @@
         return;
       }
 
+      // Validación anti-duplicado de RUC/DNI en la misma empresa
+      const dup = state.companies.find(x => (x.ruc_dni || '').trim() === ruc);
+      if (dup) {
+        showToast(`Ya existe un cliente con el documento ${ruc}: ${dup.razon_social}`, 'error');
+        return;
+      }
+
       const payload = {
-        id_tenant: state.profile.id_tenant,
+        id_tenant: state.activeTenantId,
         razon_social: document.getElementById('cliRazon').value.trim(),
         nombre_fantasia: document.getElementById('cliFantasia').value.trim(),
         ruc_dni: ruc,
@@ -1185,6 +1120,9 @@
     });
   };
 
+  // =========================================================================
+  // FICHA 360° CON @MENCIONES AL EQUIPO + COPILOTO IA + AVANCE PROGRESIVO
+  // =========================================================================
   async function renderOperativoFicha360(companyId) {
     if (!companyId) {
       await navigateTo('clientes');
@@ -1211,13 +1149,18 @@
     const contactList = contacts || [];
     const noteList = notes || [];
     const primaryContact = contactList[0] || null;
+    const perms = getRolePerms();
+    state.pendingMentionIds = [];
 
-    // Guardar contexto temporal para el Copiloto IA
+    const tasksOfComp = noteList.filter(n => n.es_tarea);
+    const doneTasksOfComp = tasksOfComp.filter(n => n.estado_tarea === 'completada');
+    const pctProgress = tasksOfComp.length > 0 ? Math.round((doneTasksOfComp.length / tasksOfComp.length) * 100) : 0;
+
     state.currentFichaContext = { company, contact: primaryContact, notes: noteList };
 
     setTopbar(
       company.nombre_fantasia || company.razon_social,
-      `Ficha 360° · RUC/DNI: ${company.ruc_dni || 'Sin documento'} · Etapa: ${company.etapa_pipeline}`
+      `Ficha 360° · RUC/DNI: ${company.ruc_dni || 'Sin documento'} · Avance de Hitos: ${pctProgress}%`
     );
 
     const container = document.getElementById('viewContainer');
@@ -1225,15 +1168,14 @@
       <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">← Volver al Directorio</button>
         <div class="toolbar">
-          <button id="btnCopilotoFicha" class="btn-primary btn-sm" onclick="runFichaCopiloto()">✨ Redactar Seguimiento IA</button>
+          ${perms.canEdit ? `<button id="btnCopilotoFicha" class="btn-primary btn-sm" onclick="runFichaCopiloto()">✨ Redactar Seguimiento IA</button>` : ''}
           <button class="btn-secondary btn-sm" onclick="navigateTo('cotizador', '${company.id}')">📄 Crear Propuesta PDF</button>
-          <button class="btn-secondary btn-sm" onclick="openNewEventModal('${escapeHtml(company.nombre_fantasia || company.razon_social)}')">📅 Agendar Reunión</button>
-          <button class="btn-secondary btn-sm" onclick="openEditCompanyModal('${company.id}')">✏️ Editar</button>
-          <button class="btn-danger btn-sm" onclick="deleteCompany('${company.id}')">Eliminar</button>
+          ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="openNewEventModal('${escapeHtml(company.nombre_fantasia || company.razon_social)}')">📅 Agendar Reunión</button>` : ''}
+          ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="openEditCompanyModal('${company.id}')">✏️ Editar</button>` : ''}
+          ${perms.canDelete ? `<button class="btn-danger btn-sm" onclick="deleteCompany('${company.id}')">Eliminar</button>` : ''}
         </div>
       </div>
 
-      <!-- CAJA DE RESULTADO DEL AGENTE 3 (COPILOTO DE CIERRE) -->
       <div id="fichaCopilotoBox" class="ai-hero-card hidden"></div>
 
       <div class="ficha-grid">
@@ -1259,9 +1201,16 @@
                 </div>
               </div>
               <div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+                  <span style="color:var(--text-secondary);">Avance Progresivo de Tareas</span>
+                  <strong>${doneTasksOfComp.length}/${tasksOfComp.length} (${pctProgress}%)</strong>
+                </div>
+                <div class="progress-track"><div class="progress-fill" style="width:${pctProgress}%;"></div></div>
+              </div>
+              <div>
                 <span style="color:var(--text-secondary); font-size:12px; display:block; margin-bottom:4px;">Etapa del Pipeline</span>
-                <select onchange="updateCompanyStageInline('${company.id}', this.value)">
-                  ${PIPELINE_STAGES.map(st => `<option value="${st.id}" ${company.etapa_pipeline === st.id ? 'selected' : ''}>${st.label}</option>`).join('')}
+                <select ${!perms.canEdit ? 'disabled' : ''} onchange="updateCompanyStageInline('${company.id}', this.value)">
+                  ${PIPELINE_STAGES.map(st => `<option value="${st.id}" ${company.etapa_pipeline === st.id ? 'selected' : ''}>${st.label} (${Math.round(st.prob * 100)}%)</option>`).join('')}
                 </select>
               </div>
             </div>
@@ -1270,7 +1219,7 @@
           <div class="panel-card">
             <div class="panel-header">
               <h2>Contactos (${contactList.length})</h2>
-              <button class="btn-primary btn-sm" onclick="openNewContactModal('${company.id}')">+ Contacto</button>
+              ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewContactModal('${company.id}')">+ Contacto</button>` : ''}
             </div>
             <div class="panel-body">
               ${contactList.length === 0
@@ -1287,7 +1236,7 @@
                             ${ct.es_contacto_principal ? `<span class="badge badge-purple" style="margin-left:6px; font-size:10px;">Principal</span>` : ''}
                             <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(ct.cargo || 'Contacto')}</div>
                           </div>
-                          <button class="btn-danger btn-sm" style="padding:2px 8px;" onclick="deleteContact('${ct.id}', '${company.id}')">×</button>
+                          ${perms.canDelete ? `<button class="btn-danger btn-sm" style="padding:2px 8px;" onclick="deleteContact('${ct.id}', '${company.id}')">×</button>` : ''}
                         </div>
                         <div style="font-size:12px; margin-top:8px; color:var(--text-primary);">
                           ${ct.telefono ? `<div>📱 ${escapeHtml(ct.telefono)}</div>` : ''}
@@ -1309,41 +1258,45 @@
         </div>
 
         <div>
-          <div class="panel-card">
-            <div class="panel-header">
-              <h2>Registrar Nota o Tarea de Seguimiento</h2>
-            </div>
-            <div class="panel-body">
-              <form id="formNewNote" class="form-grid">
-                <div class="form-row-2">
-                  <div class="field-group">
-                    <label>Tipo de Registro</label>
-                    <select id="noteTipo">
-                      <option value="nota">📝 Nota Interna</option>
-                      <option value="llamada">📞 Llamada Realizada</option>
-                      <option value="reunion">🤝 Resumen de Reunión</option>
-                      <option value="email">✉️ Correo Enviado</option>
-                      <option value="tarea">✅ Tarea de Seguimiento</option>
-                    </select>
+          ${perms.canEdit ? `
+            <div class="panel-card">
+              <div class="panel-header">
+                <h2>Registrar Nota, Hito o Tarea (Escribe <strong>@</strong> para etiquetar al equipo)</h2>
+              </div>
+              <div class="panel-body">
+                <form id="formNewNote" class="form-grid">
+                  <div class="form-row-2">
+                    <div class="field-group">
+                      <label>Tipo de Registro</label>
+                      <select id="noteTipo">
+                        <option value="nota">📝 Nota Interna</option>
+                        <option value="llamada">📞 Llamada Realizada</option>
+                        <option value="reunion">🤝 Resumen de Reunión</option>
+                        <option value="email">✉️ Correo Enviado</option>
+                        <option value="tarea">✅ Tarea / Hito Progresivo</option>
+                      </select>
+                    </div>
+                    <div class="field-group">
+                      <label>Fecha Límite (Si es tarea)</label>
+                      <input type="datetime-local" id="noteVencimiento" />
+                    </div>
                   </div>
                   <div class="field-group">
-                    <label>Fecha Límite (Si es tarea)</label>
-                    <input type="datetime-local" id="noteVencimiento" />
+                    <div id="mentionAutocompleteBox" class="mention-popup hidden"></div>
+                    <textarea id="noteContenido" rows="3" required oninput="handleNoteMentionTyping(this)" placeholder="Escribe aquí el avance o próximo paso... Usa @ para alertar a un compañero de equipo."></textarea>
                   </div>
-                </div>
-                <div class="field-group">
-                  <textarea id="noteContenido" rows="3" required placeholder="Escribe aquí el resumen de la conversación, acuerdos o próximo paso..."></textarea>
-                </div>
-                <div style="display:flex; justify-content:flex-end;">
-                  <button type="submit" class="btn-primary btn-sm">Guardar en Timeline</button>
-                </div>
-              </form>
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div id="taggedUsersChips" style="font-size:12px; color:var(--brand-primary); font-weight:600;"></div>
+                    <button type="submit" class="btn-primary btn-sm">Guardar y Notificar</button>
+                  </div>
+                </form>
+              </div>
             </div>
-          </div>
+          ` : ''}
 
           <div class="panel-card">
             <div class="panel-header">
-              <h2>Historial 360° (${noteList.length})</h2>
+              <h2>Hilo Cronológico 360° (${noteList.length})</h2>
             </div>
             <div class="panel-body">
               ${noteList.length === 0
@@ -1354,13 +1307,13 @@
                       <span class="badge ${n.es_tarea ? 'badge-warning' : 'badge-purple'}">${escapeHtml((n.tipo || 'nota').toUpperCase())}</span>
                       <span style="font-size:12px; color:var(--text-muted);">${formatDateTime(n.fecha_creacion)}</span>
                     </div>
-                    <p style="font-size:14px; white-space:pre-wrap;">${escapeHtml(n.contenido)}</p>
+                    <p style="font-size:14px; white-space:pre-wrap;">${highlightMentionsHtml(n.contenido)}</p>
                     ${n.es_tarea ? `
                       <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
                         <span>Vence: <strong>${n.fecha_vencimiento ? formatDateTime(n.fecha_vencimiento) : 'Sin fecha'}</strong></span>
                         ${n.estado_tarea === 'completada'
-                          ? `<span class="badge badge-success">Completada</span>`
-                          : `<button class="btn-success-soft btn-sm" onclick="completeTaskNote('${n.id}', '${company.id}')">✓ Marcar Completada</button>`
+                          ? `<span class="badge badge-success">✓ Completada</span>`
+                          : (perms.canEdit ? `<button class="btn-success-soft btn-sm" onclick="completeTaskNote('${n.id}', '${company.id}')">✓ Marcar Completada</button>` : `<span class="badge badge-warning">Pendiente</span>`)
                         }
                       </div>
                     ` : ''}
@@ -1373,34 +1326,626 @@
       </div>
     `;
 
-    document.getElementById('formNewNote').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const tipo = document.getElementById('noteTipo').value;
-      const vencimiento = document.getElementById('noteVencimiento').value;
-      const esTarea = tipo === 'tarea' || Boolean(vencimiento);
+    const noteForm = document.getElementById('formNewNote');
+    if (noteForm) {
+      noteForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const tipo = document.getElementById('noteTipo').value;
+        const vencimiento = document.getElementById('noteVencimiento').value;
+        const esTarea = tipo === 'tarea' || Boolean(vencimiento);
+        const contentVal = document.getElementById('noteContenido').value.trim();
 
-      const payload = {
-        id_tenant: state.profile.id_tenant,
-        id_empresa: company.id,
-        id_contacto: primaryContact ? primaryContact.id : null,
-        contenido: document.getElementById('noteContenido').value.trim(),
-        tipo: tipo,
-        es_tarea: esTarea,
-        fecha_vencimiento: vencimiento ? new Date(vencimiento).toISOString() : null,
-        estado_tarea: esTarea ? 'pendiente' : null,
-        id_usuario_autor: state.user.id
-      };
+        const payload = {
+          id_tenant: state.activeTenantId,
+          id_empresa: company.id,
+          id_contacto: primaryContact ? primaryContact.id : null,
+          contenido: contentVal,
+          tipo: tipo,
+          es_tarea: esTarea,
+          fecha_vencimiento: vencimiento ? new Date(vencimiento).toISOString() : null,
+          estado_tarea: esTarea ? 'pendiente' : null,
+          id_usuario_autor: state.user.id
+        };
 
-      try {
-        const { error } = await supabase.from('notes').insert([payload]);
-        if (error) throw error;
-        showToast('Actividad registrada en el historial', 'success');
-        await renderOperativoFicha360(company.id);
-      } catch (err) {
-        showToast('Error al guardar nota: ' + err.message, 'error');
-      }
-    });
+        try {
+          const { data: insertedNote, error } = await supabase.from('notes').insert([payload]).select().single();
+          if (error) throw error;
+
+          // Actualizar fecha_actualizacion de la empresa para resetear contador de estancamiento
+          await supabase.from('companies').update({ fecha_actualizacion: new Date().toISOString() }).eq('id', company.id);
+
+          // Registrar menciones en `note_mentions` si etiquetó a alguien
+          if (insertedNote && state.pendingMentionIds.length > 0) {
+            const uniqueIds = Array.from(new Set(state.pendingMentionIds));
+            const mentionRows = uniqueIds.map(uid => ({
+              id_nota: insertedNote.id,
+              id_usuario_mencionado: uid,
+              id_usuario_mencionador: state.user.id,
+              leido: false
+            }));
+            await supabase.from('note_mentions').insert(mentionRows);
+          }
+
+          showToast(state.pendingMentionIds.length > 0 ? 'Actividad guardada y equipo notificado' : 'Actividad registrada en el hilo', 'success');
+          await renderOperativoFicha360(company.id);
+        } catch (err) {
+          showToast('Error al guardar nota: ' + err.message, 'error');
+        }
+      });
+    }
   }
+
+  window.handleNoteMentionTyping = function (textarea) {
+    const box = document.getElementById('mentionAutocompleteBox');
+    if (!box) return;
+    const val = textarea.value;
+    const cursorPos = textarea.selectionStart || val.length;
+    const textBefore = val.slice(0, cursorPos);
+    const match = textBefore.match(/@([a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_]*)$/);
+
+    if (!match) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    const term = match[1].toLowerCase();
+    const candidates = state.users.filter(u =>
+      (u.nombre_completo || '').toLowerCase().includes(term) ||
+      (u.email || '').toLowerCase().includes(term)
+    );
+
+    if (candidates.length === 0) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    box.classList.remove('hidden');
+    box.innerHTML = candidates.map(u => {
+      const display = u.nombre_completo || u.email.split('@')[0];
+      return `
+        <div class="mention-option" onclick="selectMentionUser('${u.id}', '${escapeHtml(display)}')">
+          <strong>@${escapeHtml(display)}</strong>
+          <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(u.rol)}</span>
+        </div>
+      `;
+    }).join('');
+  };
+
+  window.selectMentionUser = function (userId, displayName) {
+    const ta = document.getElementById('noteContenido');
+    const box = document.getElementById('mentionAutocompleteBox');
+    if (!ta) return;
+
+    const val = ta.value;
+    const cursorPos = ta.selectionStart || val.length;
+    const textBefore = val.slice(0, cursorPos);
+    const textAfter = val.slice(cursorPos);
+    const replaced = textBefore.replace(/@([a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_]*)$/, `@${displayName} `);
+
+    ta.value = replaced + textAfter;
+    ta.focus();
+    if (box) box.classList.add('hidden');
+
+    if (!state.pendingMentionIds.includes(userId)) {
+      state.pendingMentionIds.push(userId);
+    }
+    const chipsBox = document.getElementById('taggedUsersChips');
+    if (chipsBox) {
+      chipsBox.textContent = `🔔 Se notificará a ${state.pendingMentionIds.length} miembro(s) del equipo`;
+    }
+  };
+
+  function highlightMentionsHtml(text) {
+    const escaped = escapeHtml(text);
+    return escaped.replace(/(@[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_ ]{2,28})/g, '<strong style="color:var(--brand-primary); background:var(--brand-light); padding:1px 5px; border-radius:4px;">$1</strong>');
+  }
+
+  // =========================================================================
+  // PIPELINE KANBAN CON FORECAST PONDERADO Y ALERTAS DE ESTANCAMIENTO
+  // =========================================================================
+  async function renderOperativoPipeline() {
+    setTopbar('Pipeline Comercial & Forecast Ponderado', 'Arrastra tarjetas entre etapas · Alertas automáticas en tratos con más de 5 días sin actividad');
+    const tenantId = state.activeTenantId;
+    const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId);
+    state.companies = filterCompaniesByRole(companies || []);
+    const metrics = computeCommercialMetrics(state.companies);
+    const perms = getRolePerms();
+
+    const activeStages = PIPELINE_STAGES.filter(s => s.id !== 'perdido');
+
+    const container = document.getElementById('viewContainer');
+    container.innerHTML = `
+      <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:var(--bg-surface); padding:12px 16px; border-radius:10px; border:1px solid var(--border-color);">
+        <div class="toolbar" style="gap:18px; font-size:13px;">
+          <span>Cartera Bruta: <strong>S/ ${metrics.bruto.toFixed(2)}</strong></span>
+          <span>Forecast Ponderado: <strong style="color:var(--brand-primary);">S/ ${metrics.forecastPonderado.toFixed(2)}</strong></span>
+          <span>ARPU Ganado: <strong style="color:var(--success);">S/ ${metrics.arpu.toFixed(0)}</strong></span>
+        </div>
+        <div class="toolbar">
+          ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nueva Oportunidad</button>` : ''}
+        </div>
+      </div>
+
+      <div class="kanban-wrapper">
+        ${activeStages.map(st => {
+          const items = state.companies.filter(c => c.etapa_pipeline === st.id);
+          const sum = items.reduce((acc, x) => acc + (Number(x.valor_estimado) || 0), 0);
+          const weighted = sum * st.prob;
+          return `
+            <div class="kanban-col" data-stage="${st.id}"
+                 ondragover="handleKanbanDragOver(event)"
+                 ondragleave="handleKanbanDragLeave(event)"
+                 ondrop="handleKanbanDrop(event, '${st.id}')">
+              <div class="kanban-col-head">
+                <span style="color:${st.color};">● ${st.label} (${Math.round(st.prob * 100)}%)</span>
+                <span class="badge badge-neutral">${items.length}</span>
+              </div>
+              <div class="kanban-col-sum">Bruto: S/ ${sum.toFixed(0)} · Pond.: S/ ${weighted.toFixed(0)}</div>
+              ${items.length === 0
+                ? `<div style="font-size:12px; color:var(--text-muted); padding:16px 4px; text-align:center;">Arrastra aquí</div>`
+                : items.map(c => {
+                  const daysIdle = getDaysInactive(c);
+                  const isStale = st.id !== 'ganado' && daysIdle >= 5;
+                  return `
+                    <div class="kanban-item ${isStale ? 'rotting' : ''}" draggable="${perms.canEdit ? 'true' : 'false'}"
+                         style="border-left-color:${isStale ? '#DC2626' : st.color};"
+                         ondragstart="handleKanbanDragStart(event, '${c.id}')"
+                         ondragend="handleKanbanDragEnd(event)">
+                      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:4px;">
+                        <div style="font-weight:700; font-size:13px; cursor:pointer; color:var(--text-primary);" onclick="navigateTo('ficha', '${c.id}')">
+                          ${escapeHtml(c.nombre_fantasia || c.razon_social)}
+                        </div>
+                        ${isStale ? `<span class="badge badge-danger" style="font-size:10px; padding:2px 6px;">⚠️ ${daysIdle}d</span>` : ''}
+                      </div>
+                      <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${escapeHtml(c.razon_social)}</div>
+                      <div style="font-weight:700; font-size:13px; color:var(--brand-primary); margin:8px 0;">
+                        S/ ${(Number(c.valor_estimado) || 0).toFixed(2)}
+                      </div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                        <button class="btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="navigateTo('ficha', '${c.id}')">Ficha 360°</button>
+                        ${perms.canEdit && st.id !== 'ganado' ? `<button class="btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="advanceStage('${c.id}', '${st.id}')">Avanzar →</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')
+              }
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // EQUIPO Y MATRIZ GRANULAR DE ROLES (DEL SUPER ADMIN AL INVITADO)
+  // =========================================================================
+  async function renderOperativoUsuarios() {
+    setTopbar('Equipo & Matriz Granular de Roles', 'Control de permisos por perfil y protección de datos comerciales');
+    const tenantId = state.activeTenantId;
+    const { data: users } = await supabase.from('profiles').select('*').eq('id_tenant', tenantId);
+    state.users = users || [];
+    const perms = getRolePerms();
+
+    const container = document.getElementById('viewContainer');
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2>Colaboradores Activos en ${escapeHtml(state.tenant?.nombre_empresa || 'la Empresa')} (${state.users.length})</h2>
+          ${perms.canManageUsers ? `<span class="badge badge-purple">Límite de Plan: ${state.tenant?.limite_usuarios >= 999 ? 'Ilimitado' : (state.tenant?.limite_usuarios || 3) + ' usuarios'}</span>` : ''}
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Colaborador</th>
+                <th>Correo Electrónico</th>
+                <th>Rol Operativo</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${state.users.map(u => `
+                <tr>
+                  <td><strong>${escapeHtml(u.nombre_completo || 'Usuario')}</strong></td>
+                  <td>${escapeHtml(u.email)}</td>
+                  <td>
+                    ${perms.canManageUsers && u.rol !== 'super_admin'
+                      ? `<select style="width:auto; padding:5px 10px; font-size:12px;" onchange="changeUserRole('${u.id}', this.value)">
+                          ${ROLE_DEFINITIONS.filter(r => r.code !== 'super_admin').map(r => `<option value="${r.code}" ${u.rol === r.code ? 'selected' : ''}>${r.name}</option>`).join('')}
+                        </select>`
+                      : `<span class="badge badge-purple">${escapeHtml(u.rol)}</span>`
+                    }
+                  </td>
+                  <td><span class="badge badge-success">${escapeHtml(u.estado || 'activo')}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2>Matriz de Visibilidad y Permisos por Rol (Estándar Kinetio Core)</h2>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Rol / Perfil</th>
+                <th>Alcance y Visibilidad</th>
+                <th>Crear / Editar</th>
+                <th>Exportar Base</th>
+                <th>Eliminar / Admin</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${ROLE_DEFINITIONS.map(r => `
+                <tr>
+                  <td><strong>${r.name}</strong></td>
+                  <td style="font-size:13px; color:var(--text-secondary);">${r.scope}</td>
+                  <td><span class="badge ${r.canEdit ? 'badge-success' : 'badge-neutral'}">${r.canEdit ? 'Permitido' : 'Solo Lectura'}</span></td>
+                  <td><span class="badge ${r.canExport ? 'badge-success' : 'badge-danger'}">${r.canExport ? 'Permitido' : 'Bloqueado'}</span></td>
+                  <td><span class="badge ${r.canDelete ? 'badge-success' : 'badge-neutral'}">${r.canDelete ? 'Sí' : 'No'}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  window.changeUserRole = async function (targetUserId, newRole) {
+    try {
+      const { error } = await supabase.from('profiles').update({ rol: newRole }).eq('id', targetUserId);
+      if (error) throw error;
+      showToast('Rol actualizado correctamente', 'success');
+      await renderOperativoUsuarios();
+    } catch (err) {
+      showToast('Error al cambiar rol: ' + err.message, 'error');
+    }
+  };
+
+  // =========================================================================
+  // RESTO DE VISTAS OPERATIVAS (AGENTES IA, COTIZADOR PDF, CALENDARIO, TAREAS, CONFIG)
+  // =========================================================================
+  async function renderOperativoAgentesIA() {
+    state.magicImageBase64 = null;
+    state.magicImageMime = null;
+    setTopbar('Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de 4 agentes IA trabajando 24/7 sin fricción operativa');
+
+    const tenantId = state.activeTenantId;
+    if (!state.companies.length) {
+      const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId);
+      state.companies = filterCompaniesByRole(companies || []);
+    }
+    if (!state.tasks.length) {
+      const { data: tasks } = await supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).eq('estado_tarea', 'pendiente');
+      state.tasks = tasks || [];
+    }
+
+    const container = document.getElementById('viewContainer');
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🤖 Agente 1: Capturador Cero-Fricción ("Pegar Texto o Imagen")</h2>
+            <p style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Pega un chat de WhatsApp, o pega/sube una foto de tarjeta de presentación, captura de chat o ficha RUC.</p>
+          </div>
+          <span class="ai-badge-live">Multimodal · Gemini Vision</span>
+        </div>
+        <div class="panel-body">
+          <div class="field-group">
+            <textarea id="magicCaptureInput" rows="3" onpaste="handleMagicPasteImage(event)" placeholder="Pega texto aquí o presiona Ctrl+V para pegar una captura de pantalla / foto..."></textarea>
+          </div>
+          <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div class="toolbar">
+              <input type="file" id="magicImageFile" accept="image/*" class="hidden" onchange="handleMagicFileSelect(event)" />
+              <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('magicImageFile').click()">🖼️ Subir Foto / Captura</button>
+              <span style="font-size:12px; color:var(--text-muted);">o pega una imagen con Ctrl + V</span>
+            </div>
+            <button id="btnRunMagicCapture" class="btn-primary" onclick="runMagicCaptureAgent()">✨ Extraer Datos con IA</button>
+          </div>
+          <div id="magicImagePreviewBox" class="hidden" style="margin-top:12px; padding:10px; border:1px dashed var(--brand-primary); border-radius:8px; background:var(--brand-light); display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <img id="magicImageThumb" src="" alt="Vista previa" style="max-height:72px; border-radius:6px; border:1px solid var(--border-color);" />
+              <span style="font-size:12px; font-weight:600; color:var(--brand-primary);">Imagen lista para analizar con IA</span>
+            </div>
+            <button type="button" class="btn-danger btn-sm" onclick="clearMagicImage()">Quitar</button>
+          </div>
+          <div id="magicCapturePreview" class="hidden" style="margin-top:18px; padding-top:18px; border-top:1px solid var(--border-color);"></div>
+        </div>
+      </div>
+
+      <div class="form-row-2" style="align-items:start;">
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2>🎯 Agente 2: Priorizador Diario</h2>
+            <button id="btnAgent2" class="btn-primary btn-sm" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Analizar Cartera Hoy</button>
+          </div>
+          <div class="panel-body">
+            <p style="font-size:13px; color:var(--text-secondary);">Evalúa tus oportunidades activas y tareas pendientes para indicarte las 3 acciones que más dinero te van a cerrar hoy.</p>
+            <div id="agent2Output" class="ai-output-box hidden"></div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2>🛡️ Agente 4: Guardián Postventa & Upgrade</h2>
+            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Retención y Upsell</button>
+          </div>
+          <div class="panel-body">
+            <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono (Churn) y cuentas listas para subir de plan o adquirir módulos ERP.</p>
+            <div id="agent4Output" class="ai-output-box hidden"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.handleMagicPasteImage = function (e) {
+    const items = e.clipboardData?.items || [];
+    for (let item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) loadMagicImageFile(file);
+        break;
+      }
+    }
+  };
+
+  window.handleMagicFileSelect = function (e) {
+    const file = e.target.files?.[0];
+    if (file) loadMagicImageFile(file);
+  };
+
+  function loadMagicImageFile(file) {
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      state.magicImageBase64 = ev.target.result;
+      state.magicImageMime = file.type || 'image/png';
+      const box = document.getElementById('magicImagePreviewBox');
+      const img = document.getElementById('magicImageThumb');
+      if (img && box) {
+        img.src = state.magicImageBase64;
+        box.classList.remove('hidden');
+      }
+      showToast('Imagen cargada para análisis IA', 'success');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  window.clearMagicImage = function () {
+    state.magicImageBase64 = null;
+    state.magicImageMime = null;
+    document.getElementById('magicImagePreviewBox')?.classList.add('hidden');
+    const inp = document.getElementById('magicImageFile');
+    if (inp) inp.value = '';
+  };
+
+  window.runMagicCaptureAgent = async function () {
+    const rawText = (document.getElementById('magicCaptureInput')?.value || '').trim();
+    if (!rawText && !state.magicImageBase64) {
+      showToast('Pega un texto o sube/pega una imagen para analizar', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('btnRunMagicCapture');
+    const preview = document.getElementById('magicCapturePreview');
+    btn.disabled = true;
+    btn.textContent = state.magicImageBase64 ? 'Leyendo imagen y texto con IA...' : 'Analizando texto con IA...';
+
+    try {
+      const res = await callArmAgent('captura_magica', {
+        rawText,
+        imageBase64: state.magicImageBase64,
+        imageMimeType: state.magicImageMime
+      });
+      state.lastMagicResult = res;
+
+      preview.classList.remove('hidden');
+      preview.innerHTML = `
+        <h3 style="font-size:15px; margin-bottom:12px; color:var(--brand-primary);">✅ Datos Detectados por el Agente 1 (Verifica y guarda en 1 clic):</h3>
+        <div class="form-grid">
+          <div class="form-row-2">
+            <div class="field-group">
+              <label>Razón Social / Empresa *</label>
+              <input type="text" id="mgRazon" value="${escapeHtml(res.razon_social || '')}" required />
+            </div>
+            <div class="field-group">
+              <label>Nombre Comercial</label>
+              <input type="text" id="mgFantasia" value="${escapeHtml(res.nombre_fantasia || '')}" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field-group">
+              <label>RUC / DNI</label>
+              <input type="text" id="mgRuc" value="${escapeHtml(res.ruc_dni || '')}" />
+            </div>
+            <div class="field-group">
+              <label>Valor Estimado (S/)</label>
+              <input type="number" step="1" id="mgValor" value="${Number(res.valor_estimado) || 139}" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field-group">
+              <label>Contacto Detectado</label>
+              <input type="text" id="mgCtNombre" value="${escapeHtml(res.contacto_nombre || '')}" />
+            </div>
+            <div class="field-group">
+              <label>Teléfono / WhatsApp</label>
+              <input type="text" id="mgCtTel" value="${escapeHtml(res.contacto_telefono || '')}" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label>Resumen de Necesidad (Se guardará en el Timeline)</label>
+            <textarea id="mgResumen" rows="2">${escapeHtml(res.resumen_necesidad || '')}</textarea>
+          </div>
+          <div class="field-group">
+            <label>Próxima Tarea Sugerida por la IA</label>
+            <input type="text" id="mgTarea" value="${escapeHtml(res.proxima_tarea || '')}" />
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+            <button type="button" class="btn-primary" onclick="commitMagicCaptureToSupabase()">💾 Crear Empresa + Contacto + Tarea Ahora</button>
+          </div>
+        </div>
+      `;
+      showToast('Datos extraídos correctamente por el Agente 1', 'success');
+    } catch (err) {
+      showToast('Error Agente 1: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Extraer Datos con IA';
+    }
+  };
+
+  window.commitMagicCaptureToSupabase = async function () {
+    const razon = (document.getElementById('mgRazon')?.value || '').trim();
+    if (!razon) {
+      showToast('Ingresa al menos la Razón Social o nombre del cliente', 'error');
+      return;
+    }
+
+    try {
+      const { data: comp, error: compErr } = await supabase
+        .from('companies')
+        .insert([{
+          id_tenant: state.activeTenantId,
+          razon_social: razon,
+          nombre_fantasia: (document.getElementById('mgFantasia')?.value || '').trim(),
+          ruc_dni: (document.getElementById('mgRuc')?.value || '').trim() || null,
+          etapa_pipeline: 'prospecto',
+          estado: 'prospecto',
+          valor_estimado: parseFloat(document.getElementById('mgValor')?.value) || 0,
+          origen: 'WhatsApp (IA)',
+          id_usuario_creador: state.user.id
+        }])
+        .select()
+        .single();
+
+      if (compErr) throw compErr;
+
+      const ctNombre = (document.getElementById('mgCtNombre')?.value || '').trim();
+      const ctTel = (document.getElementById('mgCtTel')?.value || '').trim();
+      let contactId = null;
+
+      if (ctNombre || ctTel) {
+        const { data: ct } = await supabase
+          .from('contacts')
+          .insert([{
+            id_empresa: comp.id,
+            id_tenant: state.activeTenantId,
+            nombre_completo: ctNombre || razon,
+            cargo: state.lastMagicResult?.contacto_cargo || '',
+            telefono: ctTel,
+            email: state.lastMagicResult?.contacto_email || '',
+            es_contacto_principal: true
+          }])
+          .select()
+          .single();
+        if (ct) contactId = ct.id;
+      }
+
+      const resumen = (document.getElementById('mgResumen')?.value || '').trim();
+      if (resumen) {
+        await supabase.from('notes').insert([{
+          id_tenant: state.activeTenantId,
+          id_empresa: comp.id,
+          id_contacto: contactId,
+          contenido: '[Captura Mágica IA] ' + resumen,
+          tipo: 'nota',
+          es_tarea: false,
+          id_usuario_autor: state.user.id
+        }]);
+      }
+
+      const tarea = (document.getElementById('mgTarea')?.value || '').trim();
+      if (tarea) {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        tomorrow.setHours(10, 0, 0, 0);
+        await supabase.from('notes').insert([{
+          id_tenant: state.activeTenantId,
+          id_empresa: comp.id,
+          id_contacto: contactId,
+          contenido: tarea,
+          tipo: 'tarea',
+          es_tarea: true,
+          fecha_vencimiento: tomorrow.toISOString(),
+          estado_tarea: 'pendiente',
+          id_usuario_autor: state.user.id
+        }]);
+      }
+
+      showToast('¡Ficha 360°, contacto y tarea creados automáticamente!', 'success');
+      await navigateTo('ficha', comp.id);
+    } catch (err) {
+      showToast('Error al guardar en base de datos: ' + err.message, 'error');
+    }
+  };
+
+  window.runDailyPrioritizer = async function (outputBoxId, btnId) {
+    const btn = document.getElementById(btnId);
+    const out = document.getElementById(outputBoxId);
+    if (!btn || !out) return;
+
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = 'Analizando prioridades...';
+
+    try {
+      const compactCompanies = state.companies.map(c => ({
+        empresa: c.nombre_fantasia || c.razon_social,
+        etapa: c.etapa_pipeline,
+        valor: c.valor_estimado,
+        dias_sin_movimiento: getDaysInactive(c)
+      }));
+      const compactTasks = state.tasks.filter(t => t.estado_tarea === 'pendiente').slice(0, 10).map(t => ({
+        tarea: t.contenido,
+        vence: t.fecha_vencimiento
+      }));
+
+      const text = await callArmAgent('priorizador_diario', {
+        companies: compactCompanies,
+        tasks: compactTasks
+      });
+
+      out.textContent = text;
+      out.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error Agente 2: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  };
+
+  window.runGuardianAgent = async function () {
+    const btn = document.getElementById('btnAgent4');
+    const out = document.getElementById('agent4Output');
+    btn.disabled = true;
+    btn.textContent = 'Auditando cuentas...';
+
+    try {
+      const compactCompanies = state.companies.map(c => ({
+        empresa: c.nombre_fantasia || c.razon_social,
+        etapa: c.etapa_pipeline,
+        valor: c.valor_estimado,
+        estado: c.estado,
+        dias_inactivo: getDaysInactive(c)
+      }));
+
+      const text = await callArmAgent('guardian_postventa', { companies: compactCompanies });
+      out.textContent = text;
+      out.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error Agente 4: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Auditar Retención y Upsell';
+    }
+  };
 
   window.runFichaCopiloto = async function () {
     const ctx = state.currentFichaContext;
@@ -1511,7 +2056,7 @@
         <div class="form-row-2">
           <div class="field-group">
             <label>Valor Estimado (S/)</label>
-            <input type="number" step="0.01" id="edCompValor" value="${Number(c.valor_estimado) || 0}" />
+            <input type="number" step="1" id="edCompValor" value="${Number(c.valor_estimado) || 0}" />
           </div>
           <div class="field-group">
             <label>Estado</label>
@@ -1603,7 +2148,7 @@
       try {
         const { error } = await supabase.from('contacts').insert([{
           id_empresa: companyId,
-          id_tenant: state.profile.id_tenant,
+          id_tenant: state.activeTenantId,
           nombre_completo: document.getElementById('ctNombre').value.trim(),
           cargo: document.getElementById('ctCargo').value.trim(),
           telefono: document.getElementById('ctTel').value.trim(),
@@ -1643,68 +2188,6 @@
       showToast('Error: ' + err.message, 'error');
     }
   };
-
-  // =========================================================================
-  // PIPELINE KANBAN INTERACTIVO
-  // =========================================================================
-  async function renderOperativoPipeline() {
-    setTopbar('Pipeline Comercial Kanban', 'Arrastra las tarjetas entre columnas o haz clic en ellas para abrir su Ficha 360°');
-    const tenantId = state.profile?.id_tenant;
-    const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId);
-    state.companies = companies || [];
-
-    const activeStages = PIPELINE_STAGES.filter(s => s.id !== 'perdido');
-
-    const container = document.getElementById('viewContainer');
-    container.innerHTML = `
-      <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <span style="font-size:13px; color:var(--text-secondary);">💡 Tip: Arrastra una tarjeta hacia la derecha conforme avanza la negociación.</span>
-        <div class="toolbar">
-          <button class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">✨ Captura Mágica IA</button>
-          <button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nueva Oportunidad</button>
-        </div>
-      </div>
-      <div class="kanban-wrapper">
-        ${activeStages.map(st => {
-          const items = state.companies.filter(c => c.etapa_pipeline === st.id);
-          const sum = items.reduce((acc, x) => acc + (Number(x.valor_estimado) || 0), 0);
-          return `
-            <div class="kanban-col" data-stage="${st.id}"
-                 ondragover="handleKanbanDragOver(event)"
-                 ondragleave="handleKanbanDragLeave(event)"
-                 ondrop="handleKanbanDrop(event, '${st.id}')">
-              <div class="kanban-col-head">
-                <span style="color:${st.color};">● ${st.label}</span>
-                <span class="badge badge-neutral">${items.length}</span>
-              </div>
-              <div class="kanban-col-sum">Total: S/ ${sum.toFixed(2)}</div>
-              ${items.length === 0
-                ? `<div style="font-size:12px; color:var(--text-muted); padding:16px 4px; text-align:center;">Arrastra aquí</div>`
-                : items.map(c => `
-                  <div class="kanban-item" draggable="true"
-                       style="border-left-color:${st.color};"
-                       ondragstart="handleKanbanDragStart(event, '${c.id}')"
-                       ondragend="handleKanbanDragEnd(event)">
-                    <div style="font-weight:700; font-size:13px; cursor:pointer; color:var(--text-primary);" onclick="navigateTo('ficha', '${c.id}')">
-                      ${escapeHtml(c.nombre_fantasia || c.razon_social)}
-                    </div>
-                    <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${escapeHtml(c.razon_social)}</div>
-                    <div style="font-weight:700; font-size:13px; color:var(--brand-primary); margin:8px 0;">
-                      S/ ${(Number(c.valor_estimado) || 0).toFixed(2)}
-                    </div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                      <button class="btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="navigateTo('ficha', '${c.id}')">Ficha 360°</button>
-                      ${st.id !== 'ganado' ? `<button class="btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="advanceStage('${c.id}', '${st.id}')">Avanzar →</button>` : ''}
-                    </div>
-                  </div>
-                `).join('')
-              }
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
-  }
 
   window.handleKanbanDragStart = function (e, companyId) {
     state.draggedCompanyId = companyId;
@@ -1772,16 +2255,14 @@
     }
   };
 
-  // =========================================================================
-  // CALENDARIO COLABORATIVO DE EQUIPO (ANTI-CRUCES, ONLINE/PRESENCIAL)
-  // =========================================================================
+  // ================= CALENDARIO COLABORATIVO =================
   async function renderOperativoCalendario() {
     setTopbar(
       'Calendario Colaborativo de Equipo',
       'Agenda compartida con detección de cruces de horario, reuniones Online o Presenciales y participantes'
     );
 
-    const tenantId = state.profile?.id_tenant;
+    const tenantId = state.activeTenantId;
     const [{ data: events }, { data: users }] = await Promise.all([
       supabase.from('events').select('*').eq('id_tenant', tenantId).order('fecha_inicio', { ascending: true }),
       supabase.from('profiles').select('id, nombre_completo, email, rol').eq('id_tenant', tenantId)
@@ -1812,6 +2293,7 @@
     const year = state.calDate.getFullYear();
     const month = state.calDate.getMonth();
     const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const perms = getRolePerms();
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
@@ -1834,7 +2316,7 @@
             <button class="btn-sm" style="border:none; cursor:pointer; background:${state.calView === 'lista' ? 'var(--brand-primary)' : '#fff'}; color:${state.calView === 'lista' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setCalView('lista')">Agenda Lista</button>
           </div>
 
-          <button class="btn-primary btn-sm" onclick="openNewEventModal()">+ Nueva Reunión / Evento</button>
+          ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewEventModal()">+ Nueva Reunión / Evento</button>` : ''}
         </div>
       </div>
 
@@ -2107,7 +2589,7 @@
 
       try {
         const { error } = await supabase.from('events').insert([{
-          id_tenant: state.profile.id_tenant,
+          id_tenant: state.activeTenantId,
           id_creador: state.user.id,
           titulo: document.getElementById('evTitulo').value.trim(),
           descripcion: fullDesc,
@@ -2258,12 +2740,9 @@
     }
   };
 
-  // =========================================================================
-  // VISTA DEDICADA: TAREAS Y SEGUIMIENTOS DE CLIENTES
-  // =========================================================================
   async function renderOperativoTareas() {
     setTopbar('Tareas & Seguimientos Comerciales', 'Pendientes operativos vinculados a cada prospecto y cliente');
-    const tenantId = state.profile?.id_tenant;
+    const tenantId = state.activeTenantId;
     const [{ data: tasks }, { data: companies }] = await Promise.all([
       supabase.from('notes').select('*').eq('id_tenant', tenantId).eq('es_tarea', true).order('fecha_vencimiento', { ascending: true }),
       supabase.from('companies').select('id, razon_social, nombre_fantasia').eq('id_tenant', tenantId)
@@ -2301,7 +2780,7 @@
                         ${escapeHtml(compMap[t.id_empresa] || 'Cliente')}
                       </strong>
                     </td>
-                    <td>${escapeHtml(t.contenido)}</td>
+                    <td>${highlightMentionsHtml(t.contenido)}</td>
                     <td>${t.fecha_vencimiento ? formatDateTime(t.fecha_vencimiento) : 'Sin fecha'}</td>
                     <td>
                       <span class="badge ${t.estado_tarea === 'completada' ? 'badge-success' : 'badge-warning'}">
@@ -2317,47 +2796,6 @@
                   </tr>
                 `).join('')
               }
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
-  }
-
-  // =========================================================================
-  // EQUIPO Y ROLES + CONFIGURACIÓN DE RUBRO
-  // =========================================================================
-  async function renderOperativoUsuarios() {
-    setTopbar('Equipo y Roles de Acceso', 'Control de permisos granular para tu organización');
-    const tenantId = state.profile?.id_tenant;
-    const { data: users } = await supabase.from('profiles').select('*').eq('id_tenant', tenantId);
-    state.users = users || [];
-
-    const container = document.getElementById('viewContainer');
-    container.innerHTML = `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2>Miembros Activos (${state.users.length})</h2>
-        </div>
-        <div class="table-responsive">
-          <table>
-            <thead>
-              <tr>
-                <th>Colaborador</th>
-                <th>Correo</th>
-                <th>Rol Asignado</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${state.users.map(u => `
-                <tr>
-                  <td><strong>${escapeHtml(u.nombre_completo || 'Usuario')}</strong></td>
-                  <td>${escapeHtml(u.email)}</td>
-                  <td><span class="badge badge-purple">${escapeHtml(u.rol)}</span></td>
-                  <td><span class="badge badge-success">${escapeHtml(u.estado || 'activo')}</span></td>
-                </tr>
-              `).join('')}
             </tbody>
           </table>
         </div>
@@ -2417,7 +2855,7 @@
   }
 
   // =========================================================================
-  // HITO 4: MÓDULO ERP — GENERADOR DE PRESENTACIÓN + PROPUESTA EJECUTIVA PDF
+  // MÓDULO ERP: GENERADOR DE PRESENTACIÓN + PROPUESTA EJECUTIVA PDF
   // =========================================================================
   async function renderOperativoCotizador(prefillCompanyId = null) {
     setTopbar(
@@ -2425,15 +2863,14 @@
       'Genera presentaciones corporativas con propuesta económica en Soles o Dólares y cálculo automático de IGV'
     );
 
-    const tenantId = state.profile?.id_tenant;
+    const tenantId = state.activeTenantId;
     if (!state.companies.length) {
       const { data: companies } = await supabase.from('companies').select('*').eq('id_tenant', tenantId).order('fecha_creacion', { ascending: false });
-      state.companies = companies || [];
+      state.companies = filterCompaniesByRole(companies || []);
     }
 
     const selectedComp = prefillCompanyId ? state.companies.find(c => c.id === prefillCompanyId) : (state.companies[0] || null);
 
-    // Inicializar ítems por defecto si no existen
     if (!state.quoteItems) {
       state.quoteItems = [
         {
@@ -2460,7 +2897,6 @@
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
       <div class="ficha-grid" style="grid-template-columns: 1fr 400px;">
-        <!-- PANEL IZQUIERDO: CONFIGURACIÓN DE PROPUESTA -->
         <div>
           <div class="panel-card">
             <div class="panel-header">
@@ -2537,7 +2973,6 @@
           </div>
         </div>
 
-        <!-- PANEL DERECHO: MONEDA, IGV Y VISTA PREVIA / DESCARGA PDF -->
         <div>
           <div class="panel-card" style="position:sticky; top:92px;">
             <div class="panel-header">
@@ -2572,9 +3007,6 @@
               <button type="button" class="btn-primary btn-full" style="margin-top:8px; padding:14px;" onclick="generateExecutiveProposalPDF()">
                 🖨️ Generar Presentación + Propuesta PDF
               </button>
-              <p style="font-size:11px; color:var(--text-muted); text-align:center;">
-                Se abrirá el documento corporativo listo para guardar como PDF o imprimir con 1 clic.
-              </p>
             </div>
           </div>
         </div>
@@ -2682,17 +3114,12 @@
     const tc = parseFloat(document.getElementById('qtExchangeRate')?.value) || 3.5;
     const igvMode = document.getElementById('qtIgvMode')?.value || 'mas_igv';
 
-    // Convertir cada ítem: en PEN entero exacto; en USD redondeado hacia arriba (Math.ceil) siempre a favor
     const computedItems = state.quoteItems.map(it => {
       const unitDisplay = currency === 'USD'
         ? (it.precioPen === 0 ? 0 : Math.ceil(it.precioPen / tc))
         : Math.round(it.precioPen);
       const lineTotal = unitDisplay * (it.cantidad || 1);
-      return {
-        ...it,
-        unitDisplay,
-        lineTotal
-      };
+      return { ...it, unitDisplay, lineTotal };
     });
 
     const rawSum = computedItems.reduce((acc, x) => acc + x.lineTotal, 0);
@@ -2986,7 +3413,6 @@
       showToast('Permite las ventanas emergentes (pop-ups) en tu navegador para ver el PDF', 'error');
     }
   };
-
 
   // ================= UTILIDADES UI =================
   window.toggleMobileSidebar = function (open) {

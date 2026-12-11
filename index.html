@@ -93,6 +93,10 @@
 
       <!-- PIE DE SIDEBAR -->
       <div class="sidebar-bottom">
+        <div id="supportBanner" class="support-banner hidden">
+          <span>👁️ Vista Soporte: <strong id="supportTenantLabel"></strong></span>
+          <button type="button" onclick="exitSupportTenantView()">Salir</button>
+        </div>
         <div class="tenant-pill">
           <span class="dot-online"></span>
           <span id="activeTenantName">Kinetio Studio</span>
@@ -108,11 +112,29 @@
           <button class="mobile-menu-btn" onclick="toggleMobileSidebar(true)">☰</button>
           <div>
             <h1 id="viewTitle">Resumen Ejecutivo</h1>
-            <p id="viewSubtitle" class="topbar-sub">Pulso comercial en tiempo real, cartera activa y compromisos del día</p>
+            <p id="viewSubtitle" class="topbar-sub">Pulso comercial en tiempo real, cartera activa y prioridades del día</p>
           </div>
         </div>
         <div class="topbar-right">
           <div id="modeIndicatorPill" class="mode-pill operativo">Modo Operativo</div>
+
+          <!-- CAMPANA DE ALERTAS Y @MENCIONES -->
+          <div class="notif-wrapper">
+            <button id="btnNotifBell" class="notif-bell-btn" onclick="toggleNotifDropdown()" title="Alertas y @Menciones">
+              🔔
+              <span id="notifBadgeCount" class="notif-badge hidden">0</span>
+            </button>
+            <div id="notifDropdown" class="notif-dropdown hidden">
+              <div class="notif-drop-head">
+                <strong>Alertas y @Menciones</strong>
+                <button type="button" class="btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="markAllMentionsRead()">Marcar leídas</button>
+              </div>
+              <div id="notifListBody" class="notif-list-body">
+                <div style="padding:16px; text-align:center; font-size:12px; color:var(--text-muted);">Sin notificaciones nuevas</div>
+              </div>
+            </div>
+          </div>
+
           <div class="user-chip">
             <div id="userAvatar" class="avatar-circle">D</div>
             <div class="user-meta">
