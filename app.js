@@ -2309,7 +2309,17 @@
         }
 
         closeModal();
-        showToast(`¡Colaborador ${payload.nombre_completo} creado y activo!`, 'success');
+        if (data && data.user) {
+          const existsIdx = state.users.findIndex(x => x.id === data.user.id || x.email === data.user.email);
+          if (existsIdx !== -1) state.users[existsIdx] = data.user;
+          else state.users.push(data.user);
+        }
+        showToast(
+          data?.warning
+            ? `Colaborador registrado. ${data.warning}`
+            : `¡Colaborador ${payload.nombre_completo} creado y activo!`,
+          'success'
+        );
         await renderOperativoUsuarios();
       } catch (err) {
         showToast('Error: ' + err.message, 'error');
