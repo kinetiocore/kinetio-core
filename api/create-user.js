@@ -1,3 +1,5 @@
+const { createClient } = require('@supabase/supabase-js');
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método no permitido' });
@@ -24,65 +26,62 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
     }
 
-    // 1. Crear usuario en Supabase Auth Admin API sin cerrar la sesión del administrador
-    const authResp = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': serviceRoleKey,
-        'Authorization': `Bearer ${serviceRoleKey}`
-      },
-      body: JSON.stringify({
-        email: String(email).trim().toLowerCase(),
-        password: String(password),
-        email_confirm: true,
-        user_metadata: {
-          nombre_completo: String(nombre_completo).trim(),
-          rol: rol || 'vendedor',
-          id_tenant
-        }
-      })
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false }
     });
 
-    const authData = await authResp.json();
-    if (!authResp.ok) {
-      return res.status(authResp.status).json({
-        error: authData?.msg || authData?.message || authData?.error_description || 'No se pudo crear el usuario en Auth'
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanName = String(nombre_completo).trim();
+    const cleanRole = rol || 'vendedor';
+
+    // 1. Crear usuario en Supabase Auth Admin API sin cerrar la sesión del administrador
+    const { data: authData, error: authError } = await adminClient.auth.admin.createUser({
+      email: cleanEmail,
+      password: String(password),
+      email_confirm: true,
+      user_metadata: {
+        nombre_completo: cleanName,
+        rol: cleanRole,
+        id_tenant
+      }
+    });
+
+    if (authError) {
+      return res.status(400).json({
+        error: authError.message || 'No se pudo crear el usuario en Auth'
       });
     }
 
-    const newUserId = authData.id || authData.user?.id;
+    const newUserId = authData?.user?.id;
     if (!newUserId) {
       return res.status(500).json({ error: 'Auth no devolvió el ID del nuevo colaborador' });
     }
 
-    // 2. Insertar o actualizar su perfil en la tabla `profiles`
-    const profileResp = await fetch(`${supabaseUrl}/rest/v1/profiles`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': serviceRoleKey,
-        'Authorization': `Bearer ${serviceRoleKey}`,
-        'Prefer': 'resolution=merge-duplicates,return=representation'
-      },
-      body: JSON.stringify({
-        id: newUserId,
-        id_tenant,
-        nombre_completo: String(nombre_completo).trim(),
-        email: String(email).trim().toLowerCase(),
-        rol: rol || 'vendedor',
-        estado: 'activo'
-      })
-    });
+    // 2. Guardar/actualizar perfil en `profiles` usando el cliente con service_role
+    const profilePayload = {
+      id: newUserId,
+      id_tenant,
+      nombre_completo: cleanName,
+      email: cleanEmail,
+      rol: cleanRole,
+      estado: 'activo'
+    };
 
-    const profileData = await profileResp.json();
-    if (!profileResp.ok) {
-      return res.status(profileResp.status).json({
-        error: profileData?.message || 'Usuario creado en Auth, pero falló el registro en profiles'
+    const { data: profileData, error: profileError } = await adminClient
+      .from('profiles')
+      .upsert(profilePayload, { onConflict: 'id' })
+      .select()
+      .single();
+
+    if (profileError) {
+      // Si el usuario ya fue creado en Auth, devolvemos éxito parcial claro con su ID
+      return res.status(200).json({
+        user: profilePayload,
+        warning: 'Cuenta creada en Auth; verifica en Supabase si existe un trigger o política RLS en profiles: ' + profileError.message
       });
     }
 
-    return res.status(200).json({ user: Array.isArray(profileData) ? profileData[0] : profileData });
+    return res.status(200).json({ user: profileData || profilePayload });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Error interno al registrar colaborador' });
   }
