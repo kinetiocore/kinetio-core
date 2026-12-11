@@ -26,20 +26,72 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: 'Falta el parámetro action (list, create, update, delete)' });
     }
 
-    // ==================== 1. LISTAR COLABORADORES DEL TENANT (SIN BLOQUEO RLS) ====================
+    // ==================== 1. LISTAR Y SINCRONIZAR COLABORADORES DEL TENANT ====================
     if (action === 'list') {
       if (!id_tenant) return res.status(400).json({ error: 'Falta id_tenant' });
-      const resp = await fetch(
-        `${supabaseUrl}/rest/v1/profiles?id_tenant=eq.${encodeURIComponent(id_tenant)}&order=nombre_completo.asc`,
-        { method: 'GET', headers }
-      );
-      const text = await resp.text();
-      let data = [];
-      try { data = JSON.parse(text); } catch { data = []; }
-      if (!resp.ok) {
-        return res.status(resp.status).json({ error: data?.message || 'Error al listar colaboradores' });
+
+      // Obtener filas actuales de profiles y usuarios reales en Auth
+      const [profResp, authListResp] = await Promise.all([
+        fetch(`${supabaseUrl}/rest/v1/profiles?select=*`, { method: 'GET', headers }),
+        fetch(`${supabaseUrl}/auth/v1/admin/users?page=1&per_page=200`, { method: 'GET', headers })
+      ]);
+
+      let allProfiles = [];
+      try {
+        const pData = await profResp.json();
+        if (Array.isArray(pData)) allProfiles = pData;
+      } catch {}
+
+      let authUsers = [];
+      try {
+        const aData = await authListResp.json();
+        if (Array.isArray(aData?.users)) authUsers = aData.users;
+      } catch {}
+
+      const profileById = new Map();
+      allProfiles.forEach(p => { if (p.id) profileById.set(p.id, p); });
+
+      const tenantUsersMap = new Map();
+
+      // 1) Incluir todos los perfiles que pertenecen a este id_tenant
+      allProfiles.forEach(p => {
+        if (p.id_tenant === id_tenant) {
+          tenantUsersMap.set(p.id, p);
+        }
+      });
+
+      // 2) Revisar usuarios de Auth cuyo metadata tenga este id_tenant (o que aún no tengan perfil vinculado)
+      for (const au of authUsers) {
+        const metaTenant = au.user_metadata?.id_tenant;
+        const existingProf = profileById.get(au.id);
+
+        if (metaTenant === id_tenant || (existingProf && existingProf.id_tenant === id_tenant)) {
+          const merged = {
+            id: au.id,
+            id_tenant,
+            nombre_completo: existingProf?.nombre_completo || au.user_metadata?.nombre_completo || au.email.split('@')[0],
+            email: (existingProf?.email || au.email || '').toLowerCase(),
+            rol: existingProf?.rol || au.user_metadata?.rol || 'vendedor',
+            estado: existingProf?.estado || 'activo'
+          };
+          tenantUsersMap.set(au.id, merged);
+
+          // Si faltaba en profiles o tenía id_tenant vacío, sincronizarlo ahora en Supabase
+          if (!existingProf || existingProf.id_tenant !== id_tenant) {
+            await fetch(`${supabaseUrl}/rest/v1/profiles?on_conflict=id`, {
+              method: 'POST',
+              headers: { ...headers, 'Prefer': 'resolution=merge-duplicates' },
+              body: JSON.stringify(merged)
+            });
+          }
+        }
       }
-      return res.status(200).json({ users: Array.isArray(data) ? data : [] });
+
+      const finalList = Array.from(tenantUsersMap.values()).sort((a, b) =>
+        String(a.nombre_completo || '').localeCompare(String(b.nombre_completo || ''))
+      );
+
+      return res.status(200).json({ users: finalList });
     }
 
     // ==================== 2. CREAR O VINCULAR COLABORADOR ====================
@@ -56,7 +108,6 @@ module.exports = async function handler(req, res) {
       const cleanName = String(nombre_completo).trim();
       const cleanRole = rol || 'vendedor';
 
-      // Intentar crear en Auth Admin API
       const authResp = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
         method: 'POST',
         headers,
@@ -74,7 +125,6 @@ module.exports = async function handler(req, res) {
 
       let targetUserId = authData.id || authData.user?.id;
 
-      // Si ya existía en Auth, ubicar su ID y actualizar contraseña/metadata
       if (!authResp.ok) {
         const msgLower = String(authData?.msg || authData?.message || '').toLowerCase();
         if (msgLower.includes('already') || msgLower.includes('registered') || authResp.status === 422) {
@@ -121,7 +171,6 @@ module.exports = async function handler(req, res) {
         estado: 'activo'
       };
 
-      // Upsert en profiles usando service_role
       const profResp = await fetch(`${supabaseUrl}/rest/v1/profiles?on_conflict=id`, {
         method: 'POST',
         headers: { ...headers, 'Prefer': 'resolution=merge-duplicates,return=representation' },
@@ -132,7 +181,6 @@ module.exports = async function handler(req, res) {
       try { profData = JSON.parse(profText); } catch { profData = {}; }
 
       if (!profResp.ok) {
-        // Fallback PATCH por si ya existía fila
         await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(targetUserId)}`, {
           method: 'PATCH',
           headers,
@@ -174,13 +222,11 @@ module.exports = async function handler(req, res) {
       const { user_id } = bodyData;
       if (!user_id) return res.status(400).json({ error: 'Falta user_id' });
 
-      // 1) Eliminar de tabla profiles
       await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user_id)}`, {
         method: 'DELETE',
         headers
       });
 
-      // 2) Eliminar de Auth Admin API (si existe)
       await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(user_id)}`, {
         method: 'DELETE',
         headers
