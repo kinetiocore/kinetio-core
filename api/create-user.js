@@ -28,14 +28,16 @@ module.exports = async function handler(req, res) {
     const cleanName = String(nombre_completo).trim();
     const cleanRole = rol || 'vendedor';
 
-    // 1. Crear usuario en Supabase Auth Admin API usando fetch nativo (sin dependencias externas)
+    const headers = {
+      'Content-Type': 'application/json',
+      'apikey': serviceRoleKey,
+      'Authorization': `Bearer ${serviceRoleKey}`
+    };
+
+    // 1. Intentar crear usuario en Auth Admin API
     const authResp = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': serviceRoleKey,
-        'Authorization': `Bearer ${serviceRoleKey}`
-      },
+      headers,
       body: JSON.stringify({
         email: cleanEmail,
         password: String(password),
@@ -56,20 +58,60 @@ module.exports = async function handler(req, res) {
       authData = { message: authText };
     }
 
+    let targetUserId = authData.id || authData.user?.id;
+
+    // Si ya existía en Auth (por pruebas anteriores), buscar su ID para vincular/actualizar su perfil
     if (!authResp.ok) {
-      return res.status(authResp.status).json({
-        error: authData?.msg || authData?.message || authData?.error_description || 'No se pudo crear el usuario en Auth'
-      });
+      const msgLower = String(authData?.msg || authData?.message || '').toLowerCase();
+      if (msgLower.includes('already') || msgLower.includes('registered') || authResp.status === 422) {
+        const listResp = await fetch(`${supabaseUrl}/auth/v1/admin/users?page=1&per_page=200`, {
+          method: 'GET',
+          headers
+        });
+        const listText = await listResp.text();
+        let listData = {};
+        try {
+          listData = JSON.parse(listText);
+        } catch {
+          listData = {};
+        }
+        const usersArr = Array.isArray(listData?.users) ? listData.users : [];
+        const found = usersArr.find(u => String(u.email || '').toLowerCase() === cleanEmail);
+        if (found && found.id) {
+          targetUserId = found.id;
+          // Actualizar contraseña y metadata del usuario existente para que pueda entrar con la clave indicada
+          await fetch(`${supabaseUrl}/auth/v1/admin/users/${found.id}`, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({
+              password: String(password),
+              email_confirm: true,
+              user_metadata: {
+                nombre_completo: cleanName,
+                rol: cleanRole,
+                id_tenant
+              }
+            })
+          });
+        } else {
+          return res.status(400).json({
+            error: authData?.msg || authData?.message || 'El correo ya está registrado en Auth'
+          });
+        }
+      } else {
+        return res.status(authResp.status).json({
+          error: authData?.msg || authData?.message || authData?.error_description || 'No se pudo crear el usuario en Auth'
+        });
+      }
     }
 
-    const newUserId = authData.id || authData.user?.id;
-    if (!newUserId) {
-      return res.status(500).json({ error: 'Auth no devolvió el ID del nuevo colaborador' });
+    if (!targetUserId) {
+      return res.status(500).json({ error: 'No se pudo obtener el ID del colaborador' });
     }
 
     // 2. Guardar o actualizar perfil en `profiles` vía REST con service_role
     const profilePayload = {
-      id: newUserId,
+      id: targetUserId,
       id_tenant,
       nombre_completo: cleanName,
       email: cleanEmail,
@@ -80,9 +122,7 @@ module.exports = async function handler(req, res) {
     const profileResp = await fetch(`${supabaseUrl}/rest/v1/profiles?on_conflict=id`, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'apikey': serviceRoleKey,
-        'Authorization': `Bearer ${serviceRoleKey}`,
+        ...headers,
         'Prefer': 'resolution=merge-duplicates,return=representation'
       },
       body: JSON.stringify(profilePayload)
@@ -99,7 +139,7 @@ module.exports = async function handler(req, res) {
     if (!profileResp.ok) {
       return res.status(200).json({
         user: profilePayload,
-        warning: 'Usuario creado en acceso; revisa la tabla profiles en Supabase: ' + (profileData?.message || '')
+        warning: 'Acceso habilitado; revisa profiles en Supabase: ' + (profileData?.message || '')
       });
     }
 
