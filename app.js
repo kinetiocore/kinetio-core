@@ -38,7 +38,9 @@
     currentFichaContext: null,
     importPreviewRows: [],
     sessionUsers: [],
-    customFields: []
+    customFields: [],
+    simMode: 'simple',
+    sedeFilter: 'all'
   };
 
   const PLAN_PRICES = { basico: 79, pro: 139, enterprise: 299 };
@@ -147,6 +149,76 @@
     { key: 'modulo_pms', name: 'PMS Hotelero & Reservas', desc: 'Gestión de habitaciones, reservas y huéspedes.' },
     { key: 'modulo_rrhh', name: 'Equipo & Comisiones', desc: 'Metas por vendedor, asistencia y cálculo de comisiones.' }
   ];
+
+  // =========================================================================
+  // KINETIO CORE v1.1.0: METADATA HOLDING, SEDES, CONTEXTO IA Y CONTROL DE ACCESO
+  // =========================================================================
+  function getTenantMeta(tenantId) {
+    try {
+      const all = JSON.parse(localStorage.getItem('kinetio_tenant_meta_v1') || '{}');
+      return all[tenantId] || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveTenantMeta(tenantId, metaObj) {
+    try {
+      const all = JSON.parse(localStorage.getItem('kinetio_tenant_meta_v1') || '{}');
+      const prev = all[tenantId] || {};
+      const history = Array.isArray(prev.historial) ? prev.historial : [];
+      if (metaObj.logEvent) {
+        history.unshift({ fecha: new Date().toISOString(), evento: metaObj.logEvent });
+      }
+      const { logEvent, ...rest } = metaObj;
+      all[tenantId] = { ...prev, ...rest, historial: history.slice(0, 15) };
+      localStorage.setItem('kinetio_tenant_meta_v1', JSON.stringify(all));
+    } catch {}
+  }
+
+  function getCompanySede(companyId) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_company_sede_v1') || '{}');
+      return map[companyId] || 'Sede Principal';
+    } catch {
+      return 'Sede Principal';
+    }
+  }
+
+  function saveCompanySede(companyId, sedeName) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_company_sede_v1') || '{}');
+      map[companyId] = (sedeName || 'Sede Principal').trim() || 'Sede Principal';
+      localStorage.setItem('kinetio_company_sede_v1', JSON.stringify(map));
+    } catch {}
+  }
+
+  function getCompanyAiContext(tenantId) {
+    try {
+      return JSON.parse(localStorage.getItem(`kinetio_company_ai_ctx_${tenantId}`) || 'null') || {
+        oferta: '',
+        precios_planes: '',
+        diferencial: '',
+        tono: 'Cercano, ejecutivo y orientado a ayudar'
+      };
+    } catch {
+      return { oferta: '', precios_planes: '', diferencial: '', tono: 'Cercano, ejecutivo y orientado a ayudar' };
+    }
+  }
+
+  function saveCompanyAiContext(tenantId, ctxObj) {
+    try {
+      localStorage.setItem(`kinetio_company_ai_ctx_${tenantId}`, JSON.stringify(ctxObj));
+    } catch {}
+  }
+
+  function getTrialDaysRemaining(tenant) {
+    if (!tenant || (!tenant.es_prueba && tenant.estado !== 'prueba')) return null;
+    const totalDays = Number(tenant.dias_prueba) || 7;
+    const createdMs = tenant.fecha_creacion ? new Date(tenant.fecha_creacion).getTime() : Date.now();
+    const elapsedDays = Math.floor((Date.now() - createdMs) / (1000 * 60 * 60 * 24));
+    return Math.max(0, totalDays - elapsedDays);
+  }
 
   function getEffectiveRole() {
     if (state.isSuperAdmin) return 'super_admin';
@@ -335,6 +407,40 @@
     }
 
     await loadTenantContext();
+
+    if (!state.isSuperAdmin && state.tenant) {
+      const isSuspended = state.tenant.estado === 'suspendido_temporal';
+      const remDays = getTrialDaysRemaining(state.tenant);
+      const isTrialExpired = (state.tenant.es_prueba || state.tenant.estado === 'prueba') && remDays === 0;
+
+      if (isSuspended || isTrialExpired) {
+        const container = document.getElementById('viewContainer');
+        document.getElementById('sidebarNav').innerHTML = '';
+        setTopbar('Suscripción en Pausa', state.tenant.nombre_empresa || 'Cuenta Suspendida');
+        container.innerHTML = `
+          <div class="panel-card" style="max-width:560px; margin:40px auto; text-align:center; padding:32px 24px;">
+            <div style="font-size:42px; margin-bottom:12px;">⏸️</div>
+            <h2 style="font-size:20px; margin-bottom:8px;">
+              ${isSuspended ? 'Acceso Temporalmente Suspendido' : 'Tu Prueba Guiada de 7 Días ha Finalizado'}
+            </h2>
+            <p style="font-size:14px; color:var(--text-secondary); margin-bottom:20px;">
+              ${isSuspended
+                ? 'La suscripción de tu empresa presenta un saldo pendiente o pausa administrativa. Regulariza tu plan para reactivar el acceso inmediato de todo tu equipo.'
+                : 'Esperamos que hayas comprobado el potencial de Kinetio Core ARM. Activa tu plan comercial (Start S/ 79, Pro S/ 139 o Business S/ 299) para conservar toda tu cartera y continuar operando.'
+              }
+            </p>
+            <div class="toolbar" style="justify-content:center;">
+              <a href="mailto:soporte@kinetiostudio.com?subject=${encodeURIComponent('Activación / Reactivación Plan — ' + (state.tenant.nombre_empresa || ''))}" class="btn-primary" style="text-decoration:none;">
+                ✉️ Contactar a Soporte Kinetio Studio
+              </a>
+              <button type="button" class="btn-secondary" onclick="logout()">Cerrar Sesión</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+    }
+
     await loadUserMentions();
     renderNavigation();
     await navigateTo('dashboard');
@@ -578,7 +684,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio', 'Supervisión global de empresas clientes, ingresos MRR y soporte multi-tenant');
+    setTopbar('Torre de Control — Kinetio Studio (v1.1.0)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -600,55 +706,72 @@
           <div class="kpi-foot">Aislamiento multi-tenant RLS activo</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">EN MARCHA BLANCA / PRUEBA</div>
-          <div class="kpi-value">${enPrueba.length}</div>
-          <div class="kpi-foot">Seguimiento de conversión a Plan Pro</div>
+          <div class="kpi-label">PRUEBAS GUIADAS (7 DÍAS)</div>
+          <div class="kpi-value" style="color:var(--warning);">${enPrueba.length}</div>
+          <div class="kpi-foot">Seguimiento de conversión comercial</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">ESTADO INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">100% Cloud</div>
+          <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
+          <div class="kpi-value" style="color:var(--success);">v1.1.0</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
 
       <div class="panel-card">
         <div class="panel-header">
-          <h2>Empresas en el Ecosistema Kinetio Core</h2>
-          <button class="btn-primary btn-sm" onclick="openNewTenantModal()">+ Nueva Empresa Cliente</button>
+          <h2>Empresas en el Ecosistema Kinetio Core (${state.tenants.length})</h2>
+          <button type="button" class="btn-primary btn-sm" onclick="openNewTenantModal()">+ Nueva Empresa Cliente</button>
         </div>
         <div class="table-responsive">
           <table>
             <thead>
               <tr>
-                <th>Empresa</th>
+                <th>Empresa & Grupo / Holding</th>
                 <th>Plan Comercial</th>
-                <th>Estado</th>
-                <th>Límite Usuarios</th>
-                <th>Creación</th>
+                <th>Estado & Vigencia</th>
+                <th>Cupo Usuarios</th>
+                <th>Ciclo de Vida (Fechas)</th>
                 <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
               ${state.tenants.length === 0
                 ? `<tr><td colspan="6" style="text-align:center; padding:24px;">No hay empresas registradas aún.</td></tr>`
-                : state.tenants.map(t => `
-                  <tr>
-                    <td>
-                      <strong>${escapeHtml(t.nombre_empresa || 'Sin nombre')}</strong>
-                      <div style="font-size:12px; color:var(--text-secondary);">${t.id === state.homeTenantId ? '⭐ Tenant Fundador (Uso propio sin costo)' : 'Cliente SaaS'}</div>
-                    </td>
-                    <td><span class="badge badge-purple">${PLAN_LABELS[t.plan] || t.plan || 'Start'}</span></td>
-                    <td><span class="badge ${t.estado === 'activo' ? 'badge-success' : 'badge-warning'}">${t.estado || 'activo'}</span></td>
-                    <td>${t.limite_usuarios >= 999 ? 'Ilimitados' : (t.limite_usuarios || 3) + ' usuarios'}</td>
-                    <td style="font-size:13px; color:var(--text-secondary);">${formatDate(t.fecha_creacion)}</td>
-                    <td>
-                      <div class="toolbar">
-                        <button class="btn-secondary btn-sm" onclick="enterSupportTenantView('${t.id}')">👁️ Entrar como Soporte</button>
-                        <button class="btn-secondary btn-sm" onclick="openEditTenantModal('${t.id}')">Gestionar</button>
-                      </div>
-                    </td>
-                  </tr>
-                `).join('')
+                : state.tenants.map(t => {
+                  const meta = getTenantMeta(t.id);
+                  const remDays = getTrialDaysRemaining(t);
+                  const isFounder = t.id === state.homeTenantId;
+                  const stateBadgeClass = t.estado === 'activo'
+                    ? 'badge-success'
+                    : (t.estado === 'suspendido_temporal' ? 'badge-danger' : 'badge-warning');
+                  const stateLabel = t.estado === 'suspendido_temporal'
+                    ? '⛔ Suspendido'
+                    : (remDays !== null ? `⏳ Prueba (${remDays}d rest.)` : (t.estado || 'activo'));
+                  return `
+                    <tr>
+                      <td>
+                        <strong>${escapeHtml(t.nombre_empresa || 'Sin nombre')}</strong>
+                        <div style="font-size:12px; color:var(--text-secondary);">
+                          ${isFounder ? '⭐ Tenant Fundador (Uso propio sin costo)' : 'Cliente SaaS'}
+                          ${meta.grupo ? ` · <span class="badge badge-info" style="font-size:10px; padding:1px 7px;">🏢 Grupo: ${escapeHtml(meta.grupo)}</span>` : ''}
+                        </div>
+                      </td>
+                      <td><span class="badge badge-purple">${PLAN_LABELS[t.plan] || t.plan || 'Start'}</span></td>
+                      <td><span class="badge ${stateBadgeClass}">${stateLabel}</span></td>
+                      <td>${t.limite_usuarios >= 999 ? 'Ilimitados' : (t.limite_usuarios || 3) + ' usuarios'}</td>
+                      <td style="font-size:12px; color:var(--text-secondary);">
+                        <div><strong>Alta:</strong> ${formatDate(t.fecha_creacion)}</div>
+                        ${meta.renovacion ? `<div><strong>Renovación:</strong> ${formatDate(meta.renovacion)}</div>` : ''}
+                      </td>
+                      <td>
+                        <div class="toolbar">
+                          <button type="button" class="btn-secondary btn-sm" onclick="enterSupportTenantView('${t.id}')">👁️ Entrar como Soporte</button>
+                          <button type="button" class="btn-secondary btn-sm" onclick="openEditTenantModal('${t.id}')">Gestionar</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')
               }
             </tbody>
           </table>
@@ -657,33 +780,60 @@
     `;
   }
 
+  window.setSimDisplayMode = function (mode, baseArpu, bruto) {
+    state.simMode = mode;
+    const bSimple = document.getElementById('btnSimSimple');
+    const bEjec = document.getElementById('btnSimEjec');
+    if (bSimple) {
+      bSimple.style.background = mode === 'simple' ? 'var(--brand-primary)' : '#fff';
+      bSimple.style.color = mode === 'simple' ? '#fff' : 'var(--text-primary)';
+    }
+    if (bEjec) {
+      bEjec.style.background = mode === 'ejecutivo' ? 'var(--brand-primary)' : '#fff';
+      bEjec.style.color = mode === 'ejecutivo' ? '#fff' : 'var(--text-primary)';
+    }
+    const arpuLbl = document.getElementById('simArpuLabel');
+    const s1Title = document.getElementById('simSlider1Title');
+    const s2Title = document.getElementById('simSlider2Title');
+    if (arpuLbl) arpuLbl.textContent = mode === 'simple' ? 'Venta Promedio: S/' : 'ARPU Base: S/';
+    if (s1Title) s1Title.textContent = mode === 'simple' ? 'Clientes Nuevos por Mes:' : 'Cierres Extra Esperados por Mes:';
+    if (s2Title) s2Title.textContent = mode === 'simple' ? 'Cotizaciones Rescatadas con Seguimiento:' : 'Aceleración de Cartera Actual:';
+    window.recalcRoiSimulator(baseArpu, bruto);
+  };
+
   window.recalcRoiSimulator = function (baseArpuParam, currentPipelineBruto) {
-    const inputArpu = parseFloat(document.getElementById('simArpuInput')?.value);
-    const baseArpu = (!isNaN(inputArpu) && inputArpu > 0) ? inputArpu : (Number(baseArpuParam) || 139);
-    const extraDeals = parseInt(document.getElementById('simExtraDeals')?.value || '3', 10);
-    const boostPct = parseInt(document.getElementById('simConvBoost')?.value || '15', 10);
+    const rawArpu = document.getElementById('simArpuInput')?.value;
+    const parsedArpu = parseFloat(rawArpu);
+    const baseArpu = !isNaN(parsedArpu) ? Math.max(0, parsedArpu) : (Number(baseArpuParam) || 139);
+    const extraDeals = parseInt(document.getElementById('simExtraDeals')?.value ?? '3', 10);
+    const boostPct = parseInt(document.getElementById('simConvBoost')?.value ?? '15', 10);
     const lbl1 = document.getElementById('simExtraDealsVal');
     const lbl2 = document.getElementById('simConvBoostVal');
     const box = document.getElementById('simResultBox');
     if (!box) return;
     if (lbl1) lbl1.textContent = `+${extraDeals} clientes/mes`;
-    if (lbl2) lbl2.textContent = `+${boostPct}% conversión`;
+    if (lbl2) lbl2.textContent = state.simMode === 'simple' ? `+${boostPct}% cotizaciones` : `+${boostPct}% conversión`;
 
     const hasRealPipeline = Number(currentPipelineBruto) > 0;
     const effectivePipeline = hasRealPipeline ? Number(currentPipelineBruto) : (10 * baseArpu);
     const extraMonthly = extraDeals * baseArpu;
     const pipelineLift = Math.round(effectivePipeline * (boostPct / 100));
     const total90Days = (extraMonthly * 3) + pipelineLift;
-    const usdApprox = Math.ceil(total90Days / 3.5);
+    const usdApprox = total90Days > 0 ? Math.ceil(total90Days / 3.5) : 0;
+
+    const headlineLabel = state.simMode === 'simple'
+      ? 'Ventas Extra Estimadas en 3 Meses (90 Días)'
+      : 'Ingreso Adicional Proyectado (90 Días)';
+
     const sourceNote = hasRealPipeline
-      ? `rescatados de tu cartera activa (S/ ${effectivePipeline.toLocaleString('es-PE')}).`
+      ? `de tus cotizaciones abiertas (S/ ${effectivePipeline.toLocaleString('es-PE')}).`
       : `sobre cartera base de referencia (S/ ${effectivePipeline.toLocaleString('es-PE')}).`;
 
     box.innerHTML = `
-      <div style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase; letter-spacing:0.05em;">Ingreso Adicional Proyectado (90 Días)</div>
+      <div style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase; letter-spacing:0.05em;">${headlineLabel}</div>
       <div style="font-size:28px; font-weight:800; color:var(--text-primary); margin:4px 0;">+ S/ ${total90Days.toLocaleString('es-PE')} <span style="font-size:14px; font-weight:600; color:var(--text-secondary);">($ ${usdApprox.toLocaleString('en-US')} USD)</span></div>
       <div style="font-size:12.5px; color:var(--text-secondary);">
-        Incluye <strong>S/ ${(extraMonthly * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${pipelineLift.toLocaleString('es-PE')}</strong> ${sourceNote}
+        Incluye <strong>S/ ${(extraMonthly * 3).toLocaleString('es-PE')}</strong> por clientes nuevos + <strong>S/ ${pipelineLift.toLocaleString('es-PE')}</strong> ${sourceNote}
       </div>
     `;
   };
@@ -746,6 +896,19 @@
     `;
   }
 
+  document.addEventListener('submit', (e) => {
+    if (e.target && e.target.id === 'formCompanyAiContext') {
+      e.preventDefault();
+      saveCompanyAiContext(state.activeTenantId, {
+        oferta: document.getElementById('aiCtxOferta')?.value.trim() || '',
+        precios_planes: document.getElementById('aiCtxPrecios')?.value.trim() || '',
+        diferencial: document.getElementById('aiCtxDiferencial')?.value.trim() || '',
+        tono: 'Cercano, ejecutivo y orientado a ayudar'
+      });
+      showToast('Perfil comercial guardado: tus especialistas IA ya usan esta información', 'success');
+    }
+  });
+
   window.toggleKinetioAutoFlow = async function (flowId) {
     const flows = getKinetioAutoFlows(state.activeTenantId);
     const target = flows.find(f => f.id === flowId);
@@ -760,9 +923,15 @@
   window.openNewTenantModal = function () {
     const body = `
       <form id="formCreateTenant" class="form-grid">
-        <div class="field-group">
-          <label>Nombre de la Empresa Cliente *</label>
-          <input type="text" id="newTenantName" required placeholder="Ej. Inversiones Lima SAC" />
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Nombre de la Empresa Cliente *</label>
+            <input type="text" id="newTenantName" required placeholder="Ej. Inversiones Lima SAC" />
+          </div>
+          <div class="field-group">
+            <label>Grupo Empresarial / Holding (Opcional)</label>
+            <input type="text" id="newTenantGroup" placeholder="Ej. Grupo Andino / Multi-País" />
+          </div>
         </div>
         <div class="field-group">
           <label>Plantilla de Rubro (Preconfiguración rápida)</label>
@@ -776,14 +945,14 @@
             <select id="newTenantPlan">
               <option value="basico">Plan Start — S/ 79 ($23) · 3 usuarios</option>
               <option value="pro" selected>Plan Pro — S/ 139 ($40) · 10 usuarios</option>
-              <option value="enterprise">Plan Business — S/ 299 ($86) · Ilimitado</option>
+              <option value="enterprise">Plan Business / Corp — S/ 299 ($86) · 50+ usuarios</option>
             </select>
           </div>
           <div class="field-group">
             <label>Estado Inicial</label>
             <select id="newTenantEstado">
-              <option value="prueba">Prueba Gratuita (14 días)</option>
-              <option value="activo">Activo (Suscripción pagada)</option>
+              <option value="prueba" selected>⏳ Prueba Guiada (7 días)</option>
+              <option value="activo">✓ Activo (Suscripción pagada)</option>
             </select>
           </div>
         </div>
@@ -798,10 +967,12 @@
     document.getElementById('formCreateTenant').addEventListener('submit', async (e) => {
       e.preventDefault();
       const nombre = document.getElementById('newTenantName').value.trim();
+      const grupo = document.getElementById('newTenantGroup').value.trim();
       const plan = document.getElementById('newTenantPlan').value;
       const estado = document.getElementById('newTenantEstado').value;
       const limites = { basico: 3, pro: 10, enterprise: 999 };
       const storage = { basico: 5368709120, pro: 26843545600, enterprise: 107374182400 };
+      const nextMonthIso = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
 
       try {
         const { data: newTenant, error } = await supabase
@@ -814,7 +985,7 @@
             limite_usuarios: limites[plan] || 3,
             almacenamiento_limite: storage[plan] || 5368709120,
             es_prueba: estado === 'prueba',
-            dias_prueba: 14
+            dias_prueba: 7
           }])
           .select()
           .single();
@@ -822,6 +993,11 @@
         if (error) throw error;
         if (newTenant) {
           await supabase.from('tenant_modules').insert([{ id_tenant: newTenant.id, modulo_inventario: false }]);
+          saveTenantMeta(newTenant.id, {
+            grupo,
+            renovacion: estado === 'activo' ? nextMonthIso : '',
+            logEvent: `Empresa creada en plan ${plan.toUpperCase()} (${estado})`
+          });
         }
 
         closeModal();
@@ -836,12 +1012,21 @@
   window.openEditTenantModal = function (tenantId) {
     const t = state.tenants.find(x => x.id === tenantId);
     if (!t) return;
+    const meta = getTenantMeta(tenantId);
+    const isFounder = tenantId === state.homeTenantId;
+    const histList = Array.isArray(meta.historial) ? meta.historial : [];
 
     const body = `
       <form id="formEditTenant" class="form-grid">
-        <div class="field-group">
-          <label>Nombre de la Empresa</label>
-          <input type="text" id="editTenantName" value="${escapeHtml(t.nombre_empresa || '')}" required />
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Nombre de la Empresa</label>
+            <input type="text" id="editTenantName" value="${escapeHtml(t.nombre_empresa || '')}" required />
+          </div>
+          <div class="field-group">
+            <label>Grupo Empresarial / Holding</label>
+            <input type="text" id="editTenantGroup" value="${escapeHtml(meta.grupo || '')}" placeholder="Ej. Grupo Reyes" />
+          </div>
         </div>
         <div class="form-row-2">
           <div class="field-group">
@@ -849,21 +1034,45 @@
             <select id="editTenantPlan">
               <option value="basico" ${t.plan === 'basico' ? 'selected' : ''}>Plan Start (S/ 79 · $23)</option>
               <option value="pro" ${t.plan === 'pro' ? 'selected' : ''}>Plan Pro (S/ 139 · $40)</option>
-              <option value="enterprise" ${t.plan === 'enterprise' ? 'selected' : ''}>Plan Business (S/ 299 · $86)</option>
+              <option value="enterprise" ${t.plan === 'enterprise' ? 'selected' : ''}>Plan Business / Corp (S/ 299 · $86)</option>
             </select>
           </div>
           <div class="field-group">
-            <label>Estado</label>
+            <label>Estado de Suscripción</label>
             <select id="editTenantEstado">
-              <option value="activo" ${t.estado === 'activo' ? 'selected' : ''}>Activo</option>
-              <option value="prueba" ${t.estado === 'prueba' ? 'selected' : ''}>En Prueba</option>
-              <option value="suspendido_temporal" ${t.estado === 'suspendido_temporal' ? 'selected' : ''}>Suspendido</option>
+              <option value="activo" ${t.estado === 'activo' ? 'selected' : ''}>✓ Activo (Al día)</option>
+              <option value="prueba" ${t.estado === 'prueba' ? 'selected' : ''}>⏳ En Prueba (7 días)</option>
+              <option value="suspendido_temporal" ${t.estado === 'suspendido_temporal' ? 'selected' : ''}>⛔ Suspendido (Bloquea acceso)</option>
             </select>
           </div>
         </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar Cambios</button>
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Fecha de Alta</label>
+            <input type="text" value="${formatDate(t.fecha_creacion)}" disabled style="background:var(--bg-subtle);" />
+          </div>
+          <div class="field-group">
+            <label>Próxima Renovación / Corte</label>
+            <input type="date" id="editTenantRenovacion" value="${escapeHtml(meta.renovacion || '')}" />
+          </div>
+        </div>
+
+        ${histList.length > 0 ? `
+          <div style="background:var(--bg-subtle); padding:10px 12px; border-radius:8px; font-size:12px;">
+            <strong style="display:block; margin-bottom:4px;">Histórico de Movimientos:</strong>
+            ${histList.slice(0, 4).map(h => `<div>• ${formatDate(h.fecha)}: ${escapeHtml(h.evento)}</div>`).join('')}
+          </div>
+        ` : ''}
+
+        <div class="modal-actions" style="justify-content:space-between; flex-wrap:wrap;">
+          ${!isFounder
+            ? `<button type="button" class="btn-danger btn-sm" onclick="confirmDeleteTenant('${t.id}', '${escapeHtml(t.nombre_empresa || '')}')">🗑️ Dar de Baja / Eliminar Empresa</button>`
+            : `<span style="font-size:11px; color:var(--text-muted);">⭐ Tenant Fundador protegido</span>`
+          }
+          <div class="toolbar">
+            <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
+            <button type="submit" class="btn-primary">Guardar Cambios</button>
+          </div>
         </div>
       </form>
     `;
@@ -872,6 +1081,9 @@
     document.getElementById('formEditTenant').addEventListener('submit', async (e) => {
       e.preventDefault();
       const plan = document.getElementById('editTenantPlan').value;
+      const newEstado = document.getElementById('editTenantEstado').value;
+      const newGrupo = document.getElementById('editTenantGroup').value.trim();
+      const newRenov = document.getElementById('editTenantRenovacion').value;
       const limites = { basico: 3, pro: 10, enterprise: 999 };
       try {
         const { error } = await supabase
@@ -879,18 +1091,52 @@
           .update({
             nombre_empresa: document.getElementById('editTenantName').value.trim(),
             plan: plan,
-            estado: document.getElementById('editTenantEstado').value,
+            estado: newEstado,
+            estado_pago: newEstado === 'activo' ? 'al_dia' : 'pendiente',
+            es_prueba: newEstado === 'prueba',
             limite_usuarios: limites[plan] || 3
           })
           .eq('id', tenantId);
         if (error) throw error;
+
+        saveTenantMeta(tenantId, {
+          grupo: newGrupo,
+          renovacion: newRenov,
+          logEvent: `Actualizado a plan ${plan.toUpperCase()} · estado: ${newEstado}`
+        });
+
         closeModal();
-        showToast('Empresa actualizada', 'success');
+        showToast('Empresa actualizada correctamente', 'success');
         await renderHoldingDashboard();
       } catch (err) {
         showToast('Error: ' + err.message, 'error');
       }
     });
+  };
+
+  window.confirmDeleteTenant = async function (tenantId, tenantName) {
+    const typed = prompt(`⚠️ ACCIÓN IRREVERSIBLE: Esto eliminará la empresa "${tenantName}", sus usuarios, clientes e historial.\n\nEscribe el nombre exacto de la empresa (${tenantName}) para confirmar la baja definitiva:`);
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== tenantName.trim().toLowerCase()) {
+      showToast('El nombre ingresado no coincide. Baja cancelada.', 'error');
+      return;
+    }
+
+    try {
+      const resp = await fetch('/api/manage-users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_tenant', id_tenant: tenantId })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'No se pudo eliminar la empresa');
+
+      closeModal();
+      showToast(`Empresa "${tenantName}" dada de baja y eliminada`, 'success');
+      await renderHoldingDashboard();
+    } catch (err) {
+      showToast('Error al eliminar empresa: ' + err.message, 'error');
+    }
   };
 
   // =========================================================================
@@ -1304,51 +1550,37 @@
       ` : ''}
 
 
-      <!-- SIMULADOR EJECUTIVO DE ROI, ARPU Y RETENCIÓN (HITO 7) -->
+      <!-- SIMULADOR EJECUTIVO DUAL (MODO SIMPLE PYME / MODO EJECUTIVO B2B) -->
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h2>📊 Simulador Ejecutivo de Impacto (Proyección a 90 Días)</h2>
-            <span style="font-size:12px; color:var(--text-secondary);">Ajusta tus metas comerciales y proyecta el incremento real de facturación</span>
+            <h2>📊 Simulador de Crecimiento (Proyección a 90 Días)</h2>
+            <span style="font-size:12px; color:var(--text-secondary);">Calcula cuánto más puedes vender en 3 meses sin contratar más personal</span>
           </div>
-          <div style="display:inline-flex; align-items:center; gap:6px; background:var(--brand-light); color:var(--brand-primary); padding:5px 12px; border-radius:999px; font-size:12px; font-weight:700;" title="Edita el ticket promedio mensual por cliente">
-            <span>ARPU Base: S/</span>
-            <input type="number" id="simArpuInput" min="1" step="1" value="${Math.max(139, Math.round(metrics.arpu || 139))}" style="width:76px; padding:3px 6px; font-size:12px; font-weight:800; color:var(--brand-primary); border:1px solid var(--brand-border); border-radius:6px; text-align:right;" oninput="recalcRoiSimulator(null, ${metrics.bruto})" />
+          <div class="toolbar">
+            <div style="display:flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden;">
+              <button type="button" id="btnSimSimple" class="btn-sm" style="border:none; cursor:pointer; background:${state.simMode === 'simple' ? 'var(--brand-primary)' : '#fff'}; color:${state.simMode === 'simple' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setSimDisplayMode('simple', ${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})">🌱 Simple (Pyme)</button>
+              <button type="button" id="btnSimEjec" class="btn-sm" style="border:none; cursor:pointer; background:${state.simMode === 'ejecutivo' ? 'var(--brand-primary)' : '#fff'}; color:${state.simMode === 'ejecutivo' ? '#fff' : 'var(--text-primary)'}; font-weight:600;" onclick="setSimDisplayMode('ejecutivo', ${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})">📊 Ejecutivo (B2B)</button>
+            </div>
+            <div style="display:inline-flex; align-items:center; gap:6px; background:var(--brand-light); color:var(--brand-primary); padding:5px 12px; border-radius:999px; font-size:12px; font-weight:700;" title="Edita el monto promedio por venta o cliente">
+              <span id="simArpuLabel">${state.simMode === 'simple' ? 'Venta Promedio: S/' : 'ARPU Base: S/'}</span>
+              <input type="number" id="simArpuInput" min="0" step="1" value="${Math.max(139, Math.round(metrics.arpu || 139))}" style="width:76px; padding:3px 6px; font-size:12px; font-weight:800; color:var(--brand-primary); border:1px solid var(--brand-border); border-radius:6px; text-align:right;" oninput="recalcRoiSimulator(null, ${metrics.bruto})" />
+            </div>
           </div>
         </div>
         <div class="panel-body">
           <div class="sim-grid">
             <div class="form-grid">
               <div class="field-group">
-                <label>Cierres Extra Esperados por Mes: <strong id="simExtraDealsVal" style="color:var(--brand-primary);">+3 clientes/mes</strong></label>
-                <input type="range" id="simExtraDeals" min="1" max="25" value="3" oninput="recalcRoiSimulator(${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})" />
+                <label><span id="simSlider1Title">${state.simMode === 'simple' ? 'Clientes Nuevos por Mes:' : 'Cierres Extra Esperados por Mes:'}</span> <strong id="simExtraDealsVal" style="color:var(--brand-primary);">+3 clientes/mes</strong></label>
+                <input type="range" id="simExtraDeals" min="0" max="25" value="3" oninput="recalcRoiSimulator(${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})" />
               </div>
               <div class="field-group">
-                <label>Aceleración de Cartera Actual: <strong id="simConvBoostVal" style="color:var(--brand-primary);">+15% conversión</strong></label>
-                <input type="range" id="simConvBoost" min="5" max="50" step="5" value="15" oninput="recalcRoiSimulator(${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})" />
+                <label><span id="simSlider2Title">${state.simMode === 'simple' ? 'Cotizaciones Rescatadas con Seguimiento:' : 'Aceleración de Cartera Actual:'}</span> <strong id="simConvBoostVal" style="color:var(--brand-primary);">+15%</strong></label>
+                <input type="range" id="simConvBoost" min="0" max="50" step="5" value="15" oninput="recalcRoiSimulator(${Math.max(139, Math.round(metrics.arpu || 139))}, ${metrics.bruto})" />
               </div>
             </div>
-            <div id="simResultBox" style="background:var(--brand-light); border:1px solid var(--brand-border); border-radius:12px; padding:18px;">
-              ${(() => {
-                const bArpu = Math.max(139, Math.round(metrics.arpu || 139));
-                const hasReal = Number(metrics.bruto) > 0;
-                const effPipe = hasReal ? Number(metrics.bruto) : (10 * bArpu);
-                const extraM = 3 * bArpu;
-                const lift = Math.round(effPipe * 0.15);
-                const tot90 = (extraM * 3) + lift;
-                const usd90 = Math.ceil(tot90 / 3.5);
-                const noteTxt = hasReal
-                  ? `rescatados de tu cartera activa (S/ ${effPipe.toLocaleString('es-PE')}).`
-                  : `sobre cartera base de referencia (S/ ${effPipe.toLocaleString('es-PE')}).`;
-                return `
-                  <div style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase; letter-spacing:0.05em;">Ingreso Adicional Proyectado (90 Días)</div>
-                  <div style="font-size:28px; font-weight:800; color:var(--text-primary); margin:4px 0;">+ S/ ${tot90.toLocaleString('es-PE')} <span style="font-size:14px; font-weight:600; color:var(--text-secondary);">($ ${usd90.toLocaleString('en-US')} USD)</span></div>
-                  <div style="font-size:12.5px; color:var(--text-secondary);">
-                    Incluye <strong>S/ ${(extraM * 3).toLocaleString('es-PE')}</strong> por nuevos cierres recurrentes + <strong>S/ ${lift.toLocaleString('es-PE')}</strong> ${noteTxt}
-                  </div>
-                `;
-              })()}
-            </div>
+            <div id="simResultBox" style="background:var(--brand-light); border:1px solid var(--brand-border); border-radius:12px; padding:18px;"></div>
           </div>
         </div>
       </div>
@@ -1458,7 +1690,11 @@
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar" style="flex:1;">
-            <input type="text" id="clientSearchInput" placeholder="Buscar por nombre, razón social o RUC/DNI..." style="max-width:320px;" oninput="filterClientsTable()" />
+            <input type="text" id="clientSearchInput" placeholder="Buscar por nombre, razón social, RUC o sede..." style="max-width:300px;" oninput="filterClientsTable()" />
+            <select id="clientSedeFilter" style="width:auto; min-width:160px;" onchange="filterClientsTable()">
+              <option value="all">📍 Todas las Sedes / Locales</option>
+              ${Array.from(new Set(state.companies.map(c => getCompanySede(c.id)))).map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
+            </select>
           </div>
           <div class="toolbar">
             ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="openUniversalImporterModal()">📥 Importar Excel / CSV</button>` : ''}
@@ -1840,7 +2076,9 @@
             <tr>
               <td>
                 <strong style="cursor:pointer; color:var(--brand-primary);" onclick="navigateTo('ficha', '${c.id}')">${escapeHtml(c.nombre_fantasia || c.razon_social)}</strong>
-                <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(c.razon_social)}</div>
+                <div style="font-size:12px; color:var(--text-secondary);">
+                  ${escapeHtml(c.razon_social)} · <span style="color:var(--brand-primary); font-weight:600;">📍 ${escapeHtml(getCompanySede(c.id))}</span>
+                </div>
               </td>
               <td>${escapeHtml(c.ruc_dni || '—')}</td>
               <td><span class="badge ${c.estado === 'activo' ? 'badge-success' : 'badge-warning'}">${escapeHtml(c.estado || 'prospecto')}</span></td>
@@ -1861,11 +2099,17 @@
 
   window.filterClientsTable = function () {
     const q = (document.getElementById('clientSearchInput')?.value || '').toLowerCase().trim();
-    const filtered = state.companies.filter(c =>
-      (c.razon_social || '').toLowerCase().includes(q) ||
-      (c.nombre_fantasia || '').toLowerCase().includes(q) ||
-      (c.ruc_dni || '').includes(q)
-    );
+    const sedeVal = document.getElementById('clientSedeFilter')?.value || 'all';
+    const filtered = state.companies.filter(c => {
+      const cSede = getCompanySede(c.id);
+      const matchSede = sedeVal === 'all' || cSede === sedeVal;
+      const matchText = !q ||
+        (c.razon_social || '').toLowerCase().includes(q) ||
+        (c.nombre_fantasia || '').toLowerCase().includes(q) ||
+        (c.ruc_dni || '').includes(q) ||
+        cSede.toLowerCase().includes(q);
+      return matchSede && matchText;
+    });
     renderClientsRows(filtered);
   };
 
@@ -1922,14 +2166,20 @@
             <input type="number" id="cliValor" step="1" value="139" />
           </div>
         </div>
-        <div class="field-group">
-          <label>Origen del Lead</label>
-          <select id="cliOrigen">
-            <option value="Directo">Prospección Directa</option>
-            <option value="QRPido">Escalado desde QRPido</option>
-            <option value="WhatsApp">WhatsApp / Redes</option>
-            <option value="Referido">Referido</option>
-          </select>
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Origen del Lead</label>
+            <select id="cliOrigen">
+              <option value="Directo">Prospección Directa</option>
+              <option value="QRPido">Escalado desde QRPido</option>
+              <option value="WhatsApp">WhatsApp / Redes</option>
+              <option value="Referido">Referido</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Sede / Local / País</label>
+            <input type="text" id="cliSede" value="Sede Principal" placeholder="Ej. Local San Miguel / Santiago" />
+          </div>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
@@ -1968,6 +2218,7 @@
       try {
         const { data: created, error } = await supabase.from('companies').insert([payload]).select().single();
         if (error) throw error;
+        if (created) saveCompanySede(created.id, document.getElementById('cliSede')?.value || 'Sede Principal');
         closeModal();
         showToast('Cliente guardado correctamente', 'success');
         if (created) {
@@ -2067,6 +2318,21 @@
           <button type="button" class="btn-secondary btn-sm" onclick="copyFichaBrainAnswer()">📋 Copiar para Delegar</button>
         </div>
       </div>
+
+      ${company.etapa_pipeline === 'contactado' && perms.canEdit ? `
+        <div class="ai-hero-card" style="padding:14px 18px; margin-bottom:14px; border-color:#BAE6FD; background:linear-gradient(135deg, #F0F9FF 0%, #FFFFFF 100%);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <span class="badge badge-info" style="margin-bottom:4px;">⚡ Seguimiento Proactivo IA · Etapa Contactado</span>
+              <div style="font-size:13px; color:var(--text-primary);">
+                Este prospecto ya fue contactado. Genera su siguiente mensaje personalizado de WhatsApp con los datos de tu empresa para avanzar a reunión o propuesta.
+              </div>
+            </div>
+            <button type="button" id="btnProactiveFollowup" class="btn-primary btn-sm" onclick="runProactiveContactadoFollowup()">💬 Sugerir WhatsApp de Avance</button>
+          </div>
+          <div id="proactiveFollowupBox" class="hidden" style="margin-top:12px;"></div>
+        </div>
+      ` : ''}
 
       ${(() => {
         const th = computeDealThermometer(company, contactList.length, noteList);
@@ -2527,6 +2793,78 @@
       </div>
     `;
     openModal('👁️ Vista Previa de Comprobante / Adjunto', body);
+  };
+
+
+  window.runProactiveContactadoFollowup = async function () {
+    const ctx = state.currentFichaContext;
+    if (!ctx) return;
+    const btn = document.getElementById('btnProactiveFollowup');
+    const box = document.getElementById('proactiveFollowupBox');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Preparando mensaje...';
+    }
+    try {
+      const res = await callArmAgent('seguimiento_proactivo', {
+        companyProfile: getCompanyAiContext(state.activeTenantId),
+        company: {
+          nombre: ctx.company.nombre_fantasia || ctx.company.razon_social,
+          etapa: ctx.company.etapa_pipeline,
+          valor: ctx.company.valor_estimado,
+          sede: getCompanySede(ctx.company.id)
+        },
+        contact: ctx.contact ? {
+          nombre: ctx.contact.nombre_completo,
+          cargo: ctx.contact.cargo
+        } : null,
+        notes: ctx.notes.slice(0, 6).map(n => n.contenido)
+      });
+
+      const waMsg = res.whatsapp_mensaje || '';
+      const cleanPhone = (ctx.contact?.telefono || '').replace(/[^0-9]/g, '');
+      const waPhone = cleanPhone.startsWith('51') ? cleanPhone : (cleanPhone.length === 9 ? '51' + cleanPhone : cleanPhone);
+      const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}` : '';
+
+      if (box) {
+        box.classList.remove('hidden');
+        box.innerHTML = `
+          <div style="font-size:12px; color:#0369A1; font-weight:600; margin-bottom:6px;">🎯 Enfoque sugerido: ${escapeHtml(res.enfoque || '')}</div>
+          <div class="ai-output-box" style="margin-top:0;">${escapeHtml(waMsg)}</div>
+          <div class="toolbar" style="margin-top:8px;">
+            <button type="button" class="btn-secondary btn-sm" onclick="copyTextToClipboard(${JSON.stringify(waMsg)})">📋 Copiar Mensaje</button>
+            ${waUrl
+              ? `<button type="button" class="btn-success-soft btn-sm" onclick="sendAndLogProactiveWhatsApp('${ctx.company.id}', ${JSON.stringify(waUrl)}, ${JSON.stringify(waMsg)})">🚀 Enviar por WhatsApp y Registrar</button>`
+              : `<span style="font-size:11px; color:var(--text-muted);">Agrega teléfono al contacto para abrir WhatsApp directo</span>`
+            }
+          </div>
+        `;
+      }
+    } catch (err) {
+      showToast('Error en seguimiento proactivo: ' + err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '💬 Sugerir WhatsApp de Avance';
+      }
+    }
+  };
+
+  window.sendAndLogProactiveWhatsApp = async function (companyId, waUrl, waMsg) {
+    window.open(waUrl, '_blank', 'noopener');
+    try {
+      await supabase.from('notes').insert([{
+        id_tenant: state.activeTenantId,
+        id_empresa: companyId,
+        contenido: `[Seguimiento WhatsApp IA] ${waMsg}`,
+        tipo: 'llamada',
+        es_tarea: false,
+        id_usuario_autor: state.user.id
+      }]);
+      await supabase.from('companies').update({ fecha_actualizacion: new Date().toISOString() }).eq('id', companyId);
+      showToast('Seguimiento registrado en el historial 360°', 'success');
+      await renderOperativoFicha360(companyId);
+    } catch {}
   };
 
   window.toggleFichaStatusBrainBox = function () {
@@ -3051,10 +3389,13 @@
                       }
                     </td>
                     <td>
-                      ${canManageThis
-                        ? `<button type="button" class="btn-danger btn-sm" title="Eliminar colaborador" onclick="deleteTeamMember('${u.id}', '${escapeHtml(u.email)}', '${escapeHtml(u.nombre_completo || u.email)}')">🗑️</button>`
-                        : `<span style="font-size:11px; color:var(--text-muted);">Principal</span>`
-                      }
+                      <div class="toolbar">
+                        <button type="button" class="btn-secondary btn-sm" title="Copiar invitación y enlace de acceso" onclick="copyUserWelcomeCredentials('${escapeHtml(u.nombre_completo || 'Colaborador')}', '${escapeHtml(u.email)}', '${escapeHtml(u.rol)}')">📋 Invitar</button>
+                        ${canManageThis
+                          ? `<button type="button" class="btn-danger btn-sm" title="Eliminar colaborador" onclick="deleteTeamMember('${u.id}', '${escapeHtml(u.email)}', '${escapeHtml(u.nombre_completo || u.email)}')">🗑️</button>`
+                          : ''
+                        }
+                      </div>
                     </td>
                   </tr>
                 `;
@@ -3193,7 +3534,8 @@
       state.sessionUsers.push(createdUserObj);
 
       closeModal();
-      showToast(`¡Colaborador ${payload.nombre_completo} agregado y activo!`, 'success');
+      copyUserWelcomeCredentials(payload.nombre_completo, payload.email, payload.rol, payload.password);
+      showToast(`¡Colaborador ${payload.nombre_completo} creado! Invitación copiada al portapapeles`, 'success');
       await renderOperativoUsuarios();
     });
   };
@@ -3234,6 +3576,13 @@
     } catch (err) {
       showToast('Error al cambiar rol: ' + err.message, 'error');
     }
+  };
+
+
+  window.copyUserWelcomeCredentials = async function (nombre, email, rol, passHint = '') {
+    const empresa = state.tenant?.nombre_empresa || 'Kinetio Core';
+    const msg = `¡Hola ${nombre}! 👋 Te damos la bienvenida a *${empresa}* en *Kinetio Core ARM*.\n\n🔗 *Acceso:* https://kinetio-core.vercel.app/\n✉️ *Usuario:* ${email}\n🔑 *Clave inicial:* ${passHint || '(Usa tu clave asignada o solicítala al Admin)'}\n🛡️ *Rol:* ${rol}\n\n💡 En la sección *Centro de Ayuda & IA* tienes una guía rápida de 15 minutos y soporte técnico 24/7.`;
+    await copyTextToClipboard(msg);
   };
 
   window.deleteTeamMember = async function (targetUserId, targetEmail, displayName) {
@@ -3646,6 +3995,7 @@
 
     try {
       const res = await callArmAgent('copiloto_cierre', {
+        companyProfile: getCompanyAiContext(state.activeTenantId),
         company: {
           nombre: ctx.company.nombre_fantasia || ctx.company.razon_social,
           etapa: ctx.company.etapa_pipeline,
@@ -4485,12 +4835,44 @@
   }
 
   async function renderOperativoConfig() {
-    setTopbar('Configuración de Rubro y Módulos ERP', 'Adapta Kinetio Core a tu giro de negocio y activa módulos Plug & Play');
+    setTopbar('Configuración de Rubro, Contexto IA y Módulos ERP', 'Personaliza el conocimiento comercial de tu IA, plantilla de rubro y flujos automáticos');
     const activeRubro = localStorage.getItem(`kinetio_rubro_${state.activeTenantId}`) || 'generico';
+    const aiCtx = getCompanyAiContext(state.activeTenantId);
     const perms = getRolePerms();
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🧠 Perfil Comercial de mi Empresa (Contexto para la IA)</h2>
+            <span style="font-size:12px; color:var(--text-secondary);">Carga tus productos, precios y argumentos de venta para que todos los Agentes ARM personalicen sus mensajes</span>
+          </div>
+          <span class="ai-badge-live">Entrenamiento Instantáneo</span>
+        </div>
+        <div class="panel-body">
+          <form id="formCompanyAiContext" class="form-grid">
+            <div class="field-group">
+              <label>¿Qué productos o servicios ofrecemos? *</label>
+              <textarea id="aiCtxOferta" rows="2" placeholder="Ej. Software CRM/ERP modular para empresas en Perú y LATAM con IA integrada para captación por WhatsApp...">${escapeHtml(aiCtx.oferta || '')}</textarea>
+            </div>
+            <div class="form-row-2">
+              <div class="field-group">
+                <label>Planes, Precios o Promociones Vigentes</label>
+                <input type="text" id="aiCtxPrecios" value="${escapeHtml(aiCtx.precios_planes || '')}" placeholder="Ej. Plan Start S/ 79, Pro S/ 139, Business S/ 299 (Setup S/ 0)" />
+              </div>
+              <div class="field-group">
+                <label>Principal Diferencial frente a la Competencia</label>
+                <input type="text" id="aiCtxDiferencial" value="${escapeHtml(aiCtx.diferencial || '')}" placeholder="Ej. Cobro fijo por empresa sin castigar por usuario extra + curva de 15 min" />
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end;">
+              <button type="submit" class="btn-primary btn-sm">💾 Guardar Contexto Comercial IA</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="panel-card">
         <div class="panel-header">
           <h2>1. Plantillas de Rubro (Adaptabilidad Instantánea)</h2>
