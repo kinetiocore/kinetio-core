@@ -2703,25 +2703,34 @@
   }
 
   async function fetchTenantUsersFromServer(tenantId) {
-    try {
-      const resp = await fetch('/api/manage-users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'list', id_tenant: tenantId })
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        if (Array.isArray(data.users)) {
-          return mergeTenantUsersList(tenantId, data.users);
-        }
-      }
-    } catch {}
-    const { data: users } = await supabase
+    const serverPromise = fetch('/api/manage-users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'list', id_tenant: tenantId })
+    })
+      .then(async r => (r.ok ? await r.json() : { users: [] }))
+      .catch(() => ({ users: [] }));
+
+    const directDbPromise = supabase
       .from('profiles')
       .select('*')
       .eq('id_tenant', tenantId)
-      .order('nombre_completo', { ascending: true });
-    return mergeTenantUsersList(tenantId, users || []);
+      .order('nombre_completo', { ascending: true })
+      .then(res => res.data || [])
+      .catch(() => []);
+
+    const [srvRes, directUsers] = await Promise.all([serverPromise, directDbPromise]);
+    const srvUsers = Array.isArray(srvRes?.users) ? srvRes.users : [];
+    const combined = [...directUsers, ...srvUsers];
+
+    // Persistir en caché local todos los usuarios válidos recibidos de la BD para evitar cualquier parpadeo
+    combined.forEach(u => {
+      if (u && (u.email || u.id)) {
+        saveStoredTeamUser(tenantId, { ...u, id_tenant: u.id_tenant || tenantId });
+      }
+    });
+
+    return mergeTenantUsersList(tenantId, combined);
   }
 
   async function renderOperativoUsuarios() {
