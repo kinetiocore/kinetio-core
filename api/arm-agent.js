@@ -79,7 +79,7 @@ Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
   "email_cuerpo": "Cuerpo del correo"
 }`;
       userParts.push({
-        text: `Empresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}`
+        text: `Perfil Comercial Emisor: ${JSON.stringify(payload.companyProfile || {})}\nEmpresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}`
       });
     } else if (agent === 'guardian_postventa') {
       systemInstruction = `Eres el Centinela de Retención & Expansión de Kinetio Core ARM.
@@ -103,6 +103,20 @@ Evalúa la oportunidad comercial (empresa, etapa, valor, contactos e historial d
 }`;
       userParts.push({
         text: `Oportunidad a evaluar:\nEmpresa: ${JSON.stringify(payload.company || {})}\nContactos: ${JSON.stringify(payload.contacts || [])}\nHistorial: ${JSON.stringify(payload.notes || [])}`
+      });
+    } else if (agent === 'seguimiento_proactivo') {
+      expectJson = true;
+      systemInstruction = `Eres el Especialista de Seguimiento Proactivo de Kinetio Core ARM.
+Un prospecto ya fue contactado y necesita un seguimiento comercial natural, breve y persuasivo por WhatsApp para avanzar a reunión o propuesta.
+Usa el Perfil Comercial de la empresa emisora (si fue configurado) junto con el historial del prospecto para personalizar el mensaje sin sonar robótico.
+Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
+{
+  "enfoque": "Estrategia breve en 1 línea (ej. Recordar beneficio clave y proponer llamada de 10 min)",
+  "whatsapp_mensaje": "Mensaje listo para enviar por WhatsApp (máximo 350 caracteres, cercano y profesional)",
+  "siguiente_accion": "Tarea sugerida para agendar si no responde en 48h"
+}`;
+      userParts.push({
+        text: `Perfil Comercial de nuestra empresa:\n${JSON.stringify(payload.companyProfile || {})}\n\nProspecto contactado:\n${JSON.stringify(payload.company || {})}\nContacto:\n${JSON.stringify(payload.contact || {})}\nHistorial reciente:\n${JSON.stringify(payload.notes || [])}`
       });
     } else if (agent === 'estatus_cliente') {
       systemInstruction = `Eres el Asistente de Contexto 360° (Cerebro ARM) de Kinetio Core.

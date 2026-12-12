@@ -235,6 +235,53 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ deleted: true, user_id });
     }
 
+    // ==================== 5. ELIMINAR EMPRESA CLIENTE (TENANT COMPLETO) ====================
+    if (action === 'delete_tenant') {
+      if (!id_tenant) return res.status(400).json({ error: 'Falta id_tenant' });
+
+      // Obtener usuarios del tenant para limpiar Auth si corresponde
+      const profResp = await fetch(
+        `${supabaseUrl}/rest/v1/profiles?id_tenant=eq.${encodeURIComponent(id_tenant)}&select=id,rol`,
+        { method: 'GET', headers }
+      );
+      let tenantUsers = [];
+      try {
+        const pArr = await profResp.json();
+        if (Array.isArray(pArr)) tenantUsers = pArr;
+      } catch {}
+
+      // Eliminar registros dependientes del tenant en orden seguro
+      const tablesByTenant = ['notes', 'contacts', 'events', 'companies', 'tenant_modules', 'profiles'];
+      for (const tbl of tablesByTenant) {
+        await fetch(`${supabaseUrl}/rest/v1/${tbl}?id_tenant=eq.${encodeURIComponent(id_tenant)}`, {
+          method: 'DELETE',
+          headers
+        });
+      }
+
+      // Eliminar cuentas Auth no super_admin de ese tenant
+      for (const u of tenantUsers) {
+        if (u.id && u.rol !== 'super_admin') {
+          await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(u.id)}`, {
+            method: 'DELETE',
+            headers
+          });
+        }
+      }
+
+      // Finalmente eliminar la empresa en tenants
+      const delTenantResp = await fetch(
+        `${supabaseUrl}/rest/v1/tenants?id=eq.${encodeURIComponent(id_tenant)}`,
+        { method: 'DELETE', headers }
+      );
+      if (!delTenantResp.ok) {
+        const errTxt = await delTenantResp.text();
+        return res.status(delTenantResp.status).json({ error: errTxt || 'No se pudo eliminar el tenant' });
+      }
+
+      return res.status(200).json({ deleted_tenant: true, id_tenant });
+    }
+
     return res.status(400).json({ error: 'Acción no reconocida' });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Error interno en manage-users' });
