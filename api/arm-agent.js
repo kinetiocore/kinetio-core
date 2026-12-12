@@ -23,7 +23,7 @@ module.exports = async function handler(req, res) {
 
     if (agent === 'captura_magica') {
       expectJson = true;
-      systemInstruction = `Eres el Agente 1 (Capturador Cero-Fricción Multimodal) de Kinetio Core ARM.
+      systemInstruction = `Eres el Radar de Captura Express (Capturador Cero-Fricción Multimodal) de Kinetio Core ARM.
 Analiza el texto y/o la imagen proporcionada (captura de pantalla de WhatsApp, tarjeta de presentación, ficha RUC, correo, comprobante o nota escrita) y extrae los datos comerciales estructurados.
 Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
 {
@@ -43,7 +43,55 @@ Responde ÚNICAMENTE con un objeto JSON válido con exactamente estas claves:
 
       if (payload.rawText) {
         userParts.push({ text: `Texto adicional:\n${payload.rawText}` });
-      } else if (agent === 'termometro_cierre') {
+      } else {
+        userParts.push({ text: 'Extrae todos los datos comerciales de esta imagen para crear la ficha en el CRM.' });
+      }
+
+      if (payload.imageBase64 && payload.imageMimeType) {
+        const cleanBase64 = payload.imageBase64.replace(/^data:[^;]+;base64,/, '');
+        userParts.push({
+          inlineData: {
+            mimeType: payload.imageMimeType,
+            data: cleanBase64
+          }
+        });
+      }
+    } else if (agent === 'priorizador_diario') {
+      systemInstruction = `Eres la Brújula de Cierre Diario (Calificador y Priorizador Comercial) de Kinetio Core ARM.
+Revisa la cartera actual de oportunidades (incluyendo los clientes en etapa 'recontacto' cuyo plazo ya venció o está próximo a vencer) y las tareas pendientes.
+Entrega un reporte ejecutivo accionable en español con:
+1. Las 3 acciones prioritarias de mayor impacto económico para ejecutar HOY (indicando empresa, monto y por qué priorizarla, rescatando cuentas en 'recontacto' si ya toca volver a llamar).
+2. Una alerta rápida de cuello de botella o riesgo en el embudo.
+Sé directo, conciso y orientado a cerrar ventas hoy mismo.`;
+      userParts.push({
+        text: `Fecha actual: ${new Date().toISOString().slice(0, 10)}\nCartera actual:\n${JSON.stringify(payload.companies || [])}\n\nTareas pendientes:\n${JSON.stringify(payload.tasks || [])}`
+      });
+    } else if (agent === 'copiloto_cierre') {
+      expectJson = true;
+      systemInstruction = `Eres el Redactor de Cierre & Enlace (Copiloto Multi-Canal) de Kinetio Core ARM.
+Basado en los datos de la empresa, contacto e historial de notas/reuniones/propuestas previas (presta especial atención si el cliente estuvo en 'recontacto' para retomar el hilo con naturalidad recordando lo conversado antes), redacta dos mensajes listos para enviar:
+1. Un mensaje corto, natural y persuasivo para WhatsApp (sin formalismos excesivos, orientado a obtener respuesta rápida).
+2. Un correo electrónico profesional y estructurado con asunto y cuerpo.
+Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
+{
+  "whatsapp_mensaje": "Texto listo para WhatsApp",
+  "email_asunto": "Asunto persuasivo",
+  "email_cuerpo": "Cuerpo del correo"
+}`;
+      userParts.push({
+        text: `Empresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}`
+      });
+    } else if (agent === 'guardian_postventa') {
+      systemInstruction = `Eres el Centinela de Retención & Expansión de Kinetio Core ARM.
+Analiza las empresas registradas (clientes activos, prospectos estancados y cuentas en 'recontacto' programado) y clasifica:
+1. Riesgo de Fuga (Churn) y Recontactos Listos para Reactivar: Clientes o tratos que requieren atención inmediata o cuyo plazo de pausa ya se cumplió.
+2. Oportunidad de Upgrade / Upsell: Clientes activos o de alto valor listos para ofrecerles un plan superior o módulo ERP adicional.
+3. Guion corto recomendado para abordar cada caso.
+Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
+      userParts.push({
+        text: `Fecha actual: ${new Date().toISOString().slice(0, 10)}\nBase de cuentas:\n${JSON.stringify(payload.companies || [])}`
+      });
+    } else if (agent === 'termometro_cierre') {
       expectJson = true;
       systemInstruction = `Eres el Especialista del Termómetro de Cierre & Pulso Comercial de Kinetio Core ARM.
 Evalúa la oportunidad comercial (empresa, etapa, valor, contactos e historial de notas/tareas) y devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta:
@@ -61,61 +109,13 @@ Evalúa la oportunidad comercial (empresa, etapa, valor, contactos e historial d
 Recibirás la ficha completa de un cliente/prospecto (datos comerciales, contactos registrados y todo su historial cronológico de notas, llamadas, adjuntos y tareas).
 Responde en español claro, ejecutivo y directo a la pregunta del usuario sobre el estatus, avances, acuerdos, pagos o pendientes de este cliente, citando fechas o datos exactos del historial. Si no existe ese dato en el historial, dilo claramente en una línea.`;
       userParts.push({
-        text: `Pregunta sobre este cliente: ${payload.question || 'Dame un resumen ejecutivo del estatus actual, acuerdos y próximos pasos de este cliente.'}\nFecha actual: ${new Date().toISOString().slice(0, 10)}\n\nDatos de la empresa:\n${JSON.stringify(payload.company || {})}\n\nContactos:\n${JSON.stringify(payload.contacts || [])}\n\nHistorial cronológico (notas y tareas):\n${JSON.stringify(payload.notes || [])}`
+        text: `Pregunta sobre este cliente: ${payload.question || 'Dame un resumen ejecutivo del estatus actual, últimos acuerdos y próximos pasos de este cliente.'}\nFecha actual: ${new Date().toISOString().slice(0, 10)}\n\nDatos de la empresa:\n${JSON.stringify(payload.company || {})}\n\nContactos:\n${JSON.stringify(payload.contacts || [])}\n\nHistorial cronológico (notas y tareas):\n${JSON.stringify(payload.notes || [])}`
       });
     } else if (agent === 'oraculo_cartera') {
       systemInstruction = `Eres el Oráculo de Cartera de Kinetio Core ARM.
 Responde en español claro, ejecutivo y directo a la consulta del usuario basándote exclusivamente en los datos reales de su cartera de clientes, etapas, valores estimados y días sin movimiento. Incluye cifras exactas en Soles y nombres de empresas relevantes.`;
       userParts.push({
         text: `Consulta del usuario: ${payload.question || ''}\nFecha actual: ${new Date().toISOString().slice(0, 10)}\nCartera completa:\n${JSON.stringify(payload.companies || [])}`
-      });
-    } else {
-        userParts.push({ text: 'Extrae todos los datos comerciales de esta imagen para crear la ficha en el CRM.' });
-      }
-
-      if (payload.imageBase64 && payload.imageMimeType) {
-        const cleanBase64 = payload.imageBase64.replace(/^data:[^;]+;base64,/, '');
-        userParts.push({
-          inlineData: {
-            mimeType: payload.imageMimeType,
-            data: cleanBase64
-          }
-        });
-      }
-    } else if (agent === 'priorizador_diario') {
-      systemInstruction = `Eres el Agente 2 (Calificador y Priorizador Comercial) de Kinetio Core ARM.
-Revisa la cartera actual de oportunidades (incluyendo los clientes en etapa 'recontacto' cuyo plazo ya venció o está próximo a vencer) y las tareas pendientes.
-Entrega un reporte ejecutivo accionable en español con:
-1. Las 3 acciones prioritarias de mayor impacto económico para ejecutar HOY (indicando empresa, monto y por qué priorizarla, rescatando cuentas en 'recontacto' si ya toca volver a llamar).
-2. Una alerta rápida de cuello de botella o riesgo en el embudo.
-Sé directo, conciso y orientado a cerrar ventas hoy mismo.`;
-      userParts.push({
-        text: `Fecha actual: ${new Date().toISOString().slice(0, 10)}\nCartera actual:\n${JSON.stringify(payload.companies || [])}\n\nTareas pendientes:\n${JSON.stringify(payload.tasks || [])}`
-      });
-    } else if (agent === 'copiloto_cierre') {
-      expectJson = true;
-      systemInstruction = `Eres el Agente 3 (Copiloto de Cierre Multi-Canal) de Kinetio Core ARM.
-Basado en los datos de la empresa, contacto e historial de notas/reuniones/propuestas previas (presta especial atención si el cliente estuvo en 'recontacto' para retomar el hilo con naturalidad recordando lo conversado antes), redacta dos mensajes listos para enviar:
-1. Un mensaje corto, natural y persuasivo para WhatsApp (sin formalismos excesivos, orientado a obtener respuesta rápida).
-2. Un correo electrónico profesional y estructurado con asunto y cuerpo.
-Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
-{
-  "whatsapp_mensaje": "Texto listo para WhatsApp",
-  "email_asunto": "Asunto persuasivo",
-  "email_cuerpo": "Cuerpo del correo"
-}`;
-      userParts.push({
-        text: `Empresa: ${JSON.stringify(payload.company || {})}\nContacto principal: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}`
-      });
-    } else if (agent === 'guardian_postventa') {
-      systemInstruction = `Eres el Agente 4 (Guardián Postventa, Retención y Upgrade) de Kinetio Core ARM.
-Analiza las empresas registradas (clientes activos, prospectos estancados y cuentas en 'recontacto' programado) y clasifica:
-1. Riesgo de Fuga (Churn) y Recontactos Listos para Reactivar: Clientes o tratos que requieren atención inmediata o cuyo plazo de pausa ya se cumplió.
-2. Oportunidad de Upgrade / Upsell: Clientes activos o de alto valor listos para ofrecerles un plan superior o módulo ERP adicional.
-3. Guion corto recomendado para abordar cada caso.
-Responde de forma clara, estructurada con viñetas y lista para ejecutar.`;
-      userParts.push({
-        text: `Fecha actual: ${new Date().toISOString().slice(0, 10)}\nBase de cuentas:\n${JSON.stringify(payload.companies || [])}`
       });
     } else if (agent === 'importar_mapeo') {
       expectJson = true;
@@ -147,18 +147,19 @@ Interpreta automáticamente las columnas sin importar cómo se llamen, limpia lo
       systemInstruction = `Eres el Especialista de Soporte Técnico y Onboarding de Kinetio Core ARM (by Kinetio Studio, Lima, Perú).
 Tu misión es resolver en segundos cualquier duda operativa de los usuarios dentro de la plataforma para que no necesiten soporte manual por WhatsApp.
 Conoces al 100% todas las funciones de Kinetio Core v1.0 Enterprise:
-- Resumen & Forecast: Calcula Forecast Ponderado por etapa (10% a 100%), ARPU ganado, alertas de inactividad (>5 días sin actividad) y Agenda de Recontactos Programados.
-- Agentes ARM (IA):
-  1) Agente 1 Capturador Cero-Fricción: Lee texto pegado de WhatsApp/correo O imágenes/capturas de pantalla (Ctrl+V o subida de foto) y crea Empresa + Contacto + Tarea en 1 clic.
-  2) Agente 2 Priorizador Diario: Analiza cartera y recontactos vencidos para dar las 3 acciones que más dinero cierran hoy.
-  3) Agente 3 Copiloto de Cierre: Dentro de cada Ficha 360°, redacta mensajes listos para WhatsApp (con enlace directo) y correo formal.
-  4) Agente 4 Guardián Postventa: Audita riesgo de fuga (Churn), recontactos listos para reactivar y oportunidades de Upgrade.
+- Resumen & Forecast: Calcula Forecast Ponderado por etapa (10% a 100%), ARPU ganado, Simulador Ejecutivo a 90 días con ARPU Base editable, alertas de inactividad (>5 días) y Agenda de Recontactos Programados.
+- Especialistas ARM (IA):
+  1) Radar de Captura Express: Lee texto pegado de WhatsApp/correo O imágenes/capturas de pantalla (Ctrl+V o subida de foto) y crea Empresa + Contacto + Tarea en 1 clic.
+  2) Brújula de Cierre Diario: Analiza cartera y recontactos vencidos para dar las 3 acciones que más dinero cierran hoy.
+  3) Redactor de Cierre & Enlace: Dentro de cada Ficha 360°, redacta mensajes listos para WhatsApp (con enlace directo) y correo formal.
+  4) Centinela de Retención & Expansión: Audita riesgo de fuga (Churn), recontactos listos para reactivar y oportunidades de Upgrade.
+  5) Oráculo de Cartera y Consulta de Estatus 360°: Responde preguntas en lenguaje natural sobre toda la cartera o sobre un cliente específico dentro de su ficha.
 - Clientes & Importador Universal Dual: En "Clientes & Prospectos -> Importar Excel/CSV" se puede descargar la Plantilla Oficial CSV de 13 columnas O subir/pegar cualquier CSV/Excel externo para que la IA lo mapee y limpie RUC/DNI y teléfonos automáticamente.
 - Pipeline Kanban & Recontacto Programado: Arrastra tarjetas entre etapas. La etapa "⏸️ Recontacto (15%)" abre un programador con atajos (+15d, +1m, +3m, Ene 2027) que pausa las alertas rojas de estancamiento y agenda un recordatorio futuro.
-- Ficha 360° & @Menciones: Permite escribir @nombre en notas/tareas para etiquetar a compañeros y disparar una notificación en la campana superior 🔔.
-- Propuestas & Cotizador PDF: Genera Dosier Ejecutivo (Presentación + Planes + Propuesta) o Cotización Directa en Soles sin decimales o Dólares redondeados a favor (T.C. editable 3.50-3.60) con selector de IGV 18% (Más IGV, Incluido, Exonerado).
+- Ficha 360°, Adjuntos y @Menciones: Permite pegar o adjuntar imágenes/vouchers en las notas (con vista previa y descarga directa) y escribir @nombre para etiquetar a compañeros.
+- Propuestas & Cotizador PDF: Genera Dosier Ejecutivo (Presentación + Planes + Propuesta) o Cotización Directa en Soles sin decimales o Dólares redondeados a favor (T.C. editable 3.50-3.60) con selector de IGV 18% (Más IGV, Incluido, Exonerado) y Catálogo Rápido.
 - Calendario Colaborativo Anti-Cruces: Soporta reuniones Online (Meet/Zoom) o Presenciales (Dirección y Referencia), asigna colores distintos a cada usuario y detecta cruces de horario entre participantes del equipo.
-- Equipo & Matriz Roles: Permite agregar colaboradores con su rol (Admin, Coordinador, Vendedor, Postventa, Invitado) y activar/desactivar su acceso.
+- Equipo & Matriz Roles: Permite agregar colaboradores con su rol (Admin, Coordinador, Vendedor, Postventa, Invitado), activar/desactivar acceso y eliminar registros.
 
 Responde siempre en español claro, amable, con pasos numerados breves y directos.`;
       userParts.push({
