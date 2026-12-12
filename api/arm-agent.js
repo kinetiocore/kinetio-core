@@ -56,6 +56,13 @@ Evalúa la oportunidad comercial (empresa, etapa, valor, contactos e historial d
       userParts.push({
         text: `Oportunidad a evaluar:\nEmpresa: ${JSON.stringify(payload.company || {})}\nContactos: ${JSON.stringify(payload.contacts || [])}\nHistorial: ${JSON.stringify(payload.notes || [])}`
       });
+    } else if (agent === 'estatus_cliente') {
+      systemInstruction = `Eres el Asistente de Contexto 360° (Cerebro ARM) de Kinetio Core.
+Recibirás la ficha completa de un cliente/prospecto (datos comerciales, contactos registrados y todo su historial cronológico de notas, llamadas, adjuntos y tareas).
+Responde en español claro, ejecutivo y directo a la pregunta del usuario sobre el estatus, avances, acuerdos, pagos o pendientes de este cliente, citando fechas o datos exactos del historial. Si no existe ese dato en el historial, dilo claramente en una línea.`;
+      userParts.push({
+        text: `Pregunta sobre este cliente: ${payload.question || 'Dame un resumen ejecutivo del estatus actual, acuerdos y próximos pasos de este cliente.'}\nFecha actual: ${new Date().toISOString().slice(0, 10)}\n\nDatos de la empresa:\n${JSON.stringify(payload.company || {})}\n\nContactos:\n${JSON.stringify(payload.contacts || [])}\n\nHistorial cronológico (notas y tareas):\n${JSON.stringify(payload.notes || [])}`
+      });
     } else if (agent === 'oraculo_cartera') {
       systemInstruction = `Eres el Oráculo de Cartera de Kinetio Core ARM.
 Responde en español claro, ejecutivo y directo a la consulta del usuario basándote exclusivamente en los datos reales de su cartera de clientes, etapas, valores estimados y días sin movimiento. Incluye cifras exactas en Soles y nombres de empresas relevantes.`;
