@@ -328,6 +328,12 @@
   // ================= INICIALIZACIÓN =================
   document.addEventListener('DOMContentLoaded', async () => {
     bindAuthForm();
+    try {
+      const savedEmail = localStorage.getItem('kinetio_remember_email');
+      if (savedEmail && document.getElementById('loginEmail')) {
+        document.getElementById('loginEmail').value = savedEmail;
+      }
+    } catch {}
     document.addEventListener('click', (e) => {
       const wrap = document.querySelector('.notif-wrapper');
       const dd = document.getElementById('notifDropdown');
@@ -344,6 +350,70 @@
     }
   });
 
+
+  window.toggleLoginPasswordVisibility = function () {
+    const inp = document.getElementById('loginPassword');
+    const btn = document.getElementById('btnTogglePassword');
+    if (!inp) return;
+    const nextType = inp.type === 'password' ? 'text' : 'password';
+    inp.type = nextType;
+    if (btn) btn.textContent = nextType === 'text' ? '🙈' : '👁️';
+  };
+
+  window.handleForgotPassword = async function () {
+    const emailInput = document.getElementById('loginEmail');
+    const errBox = document.getElementById('authError');
+    const infoBox = document.getElementById('authInfo');
+    if (errBox) errBox.classList.add('hidden');
+    if (infoBox) infoBox.classList.add('hidden');
+
+    const email = (emailInput?.value || '').trim();
+    if (!email) {
+      if (errBox) {
+        errBox.textContent = 'Escribe primero tu correo electrónico para enviarte el enlace de recuperación.';
+        errBox.classList.remove('hidden');
+      }
+      emailInput?.focus();
+      return;
+    }
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin
+      });
+      if (error) throw error;
+      if (infoBox) {
+        infoBox.textContent = `Se envió un enlace de recuperación a ${email}. Revisa tu bandeja de entrada o spam.`;
+        infoBox.classList.remove('hidden');
+      }
+      showToast('Enlace de recuperación enviado', 'success');
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = 'No se pudo enviar el correo de recuperación: ' + err.message;
+        errBox.classList.remove('hidden');
+      }
+    }
+  };
+
+  window.handleGoogleLogin = async function () {
+    const errBox = document.getElementById('authError');
+    if (errBox) errBox.classList.add('hidden');
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin
+        }
+      });
+      if (error) throw error;
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = 'Error al iniciar con Google: ' + err.message;
+        errBox.classList.remove('hidden');
+      }
+    }
+  };
+
   function bindAuthForm() {
     const form = document.getElementById('loginForm');
     form.addEventListener('submit', async (e) => {
@@ -358,6 +428,11 @@
       const password = document.getElementById('loginPassword').value;
 
       try {
+        const remember = document.getElementById('rememberSession')?.checked;
+        try {
+          if (remember) localStorage.setItem('kinetio_remember_email', email);
+          else localStorage.removeItem('kinetio_remember_email');
+        } catch {}
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         if (data.user) {
