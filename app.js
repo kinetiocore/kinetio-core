@@ -3983,12 +3983,16 @@
           ${visibleEvents.map(ev => {
             const uCol = getUserColorScheme(ev.id_creador);
             const isCompleted = ev.estado === 'completado';
+            const startT = formatTimeOnly(ev.fecha_inicio);
+            const endT = formatTimeOnly(ev.fecha_fin);
+            const timeRange = startT ? (endT && endT !== startT ? `${startT}–${endT}` : startT) : '';
+            const fullTooltip = `${timeRange ? timeRange + ' · ' : ''}${ev.titulo}`;
             const pillStyle = isCompleted
               ? `background:#F1F5F9; color:#64748B; border-left-color:#94A3B8; text-decoration:line-through; opacity:0.75;`
               : `background:${uCol.bg}; color:${uCol.text}; border-left-color:${uCol.border};`;
             return `
-              <div class="cal-event-pill" style="${pillStyle}" onclick="event.stopPropagation(); openEventDetailModal('${ev.id}')" title="${escapeHtml(ev.titulo)}">
-                ${escapeHtml(ev.titulo)}
+              <div class="cal-event-pill" style="${pillStyle}" onclick="event.stopPropagation(); openEventDetailModal('${ev.id}')" title="${escapeHtml(fullTooltip)}">
+                ${timeRange ? `<span class="cal-pill-time">${escapeHtml(timeRange)}</span> ` : ''}<span>${escapeHtml(ev.titulo)}</span>
               </div>
             `;
           }).join('')}
@@ -5408,7 +5412,7 @@
   function formatTimeOnly(iso) {
     if (!iso) return '';
     try {
-      return new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+      return new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false });
     } catch {
       return '';
     }

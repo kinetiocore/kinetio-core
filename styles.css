@@ -1632,3 +1632,17 @@ tr:hover td {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ================= HORARIO VISIBLE EN PÍLDORAS DE CALENDARIO ================= */
+.cal-pill-time {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.92;
+}
+
+@media (max-width: 768px) {
+  .cal-pill-time {
+    font-size: 9px;
+  }
+}
