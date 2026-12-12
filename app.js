@@ -25,6 +25,8 @@
     tasks: [],
     mentions: [],
     pendingMentionIds: [],
+    pendingNoteAttachment: null,
+    pendingNoteAttachmentName: '',
     draggedCompanyId: null,
     calDate: new Date(),
     calView: 'mes',
@@ -2014,12 +2016,14 @@
     const primaryContact = contactList[0] || null;
     const perms = getRolePerms();
     state.pendingMentionIds = [];
+    state.pendingNoteAttachment = null;
+    state.pendingNoteAttachmentName = '';
 
     const tasksOfComp = noteList.filter(n => n.es_tarea);
     const doneTasksOfComp = tasksOfComp.filter(n => n.estado_tarea === 'completada');
     const pctProgress = tasksOfComp.length > 0 ? Math.round((doneTasksOfComp.length / tasksOfComp.length) * 100) : 0;
 
-    state.currentFichaContext = { company, contact: primaryContact, notes: noteList };
+    state.currentFichaContext = { company, contact: primaryContact, allContacts: contactList, notes: noteList };
 
     setTopbar(
       company.nombre_fantasia || company.razon_social,
@@ -2031,7 +2035,8 @@
       <div style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">← Volver al Directorio</button>
         <div class="toolbar">
-          ${perms.canEdit ? `<button id="btnCopilotoFicha" class="btn-primary btn-sm" onclick="runFichaCopiloto()">✨ Redactar Seguimiento IA</button>` : ''}
+          <button type="button" id="btnFichaBrainStatus" class="btn-primary btn-sm" onclick="toggleFichaStatusBrainBox()">🧠 Consultar Estatus IA</button>
+          ${perms.canEdit ? `<button id="btnCopilotoFicha" class="btn-secondary btn-sm" onclick="runFichaCopiloto()">✨ Redactar Seguimiento IA</button>` : ''}
           <button class="btn-secondary btn-sm" onclick="navigateTo('cotizador', '${company.id}')">📄 Crear Propuesta PDF</button>
           ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="openNewEventModal('${escapeHtml(company.nombre_fantasia || company.razon_social)}')">📅 Agendar Reunión</button>` : ''}
           ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="openEditCompanyModal('${company.id}')">✏️ Editar</button>` : ''}
@@ -2040,6 +2045,28 @@
       </div>
 
       <div id="fichaCopilotoBox" class="ai-hero-card hidden"></div>
+
+      <div id="fichaBrainStatusBox" class="ai-hero-card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <span class="ai-badge-live">🧠 Cerebro ARM · Consulta de Estatus 360°</span>
+          <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('fichaBrainStatusBox').classList.add('hidden')">Cerrar</button>
+        </div>
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:10px;">
+          Pregunta sobre el avance, acuerdos, pagos o pendientes de <strong>${escapeHtml(company.nombre_fantasia || company.razon_social)}</strong>:
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <button type="button" class="btn-secondary btn-sm" onclick="askFichaStatusBrain('Dame un resumen ejecutivo del estatus actual, últimos acuerdos y qué falta hacer con este cliente.')">Resumen de estatus</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="askFichaStatusBrain('¿Qué comprobantes, pagos o cotizaciones se han registrado en su historial?')">Pagos y cotizaciones</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="text" id="fichaBrainInput" style="flex:1; min-width:220px;" placeholder="Ej. ¿En qué quedó la última llamada y qué falta para cerrar?" />
+          <button type="button" id="btnAskFichaBrain" class="btn-primary btn-sm" onclick="askFichaStatusBrain()">Consultar</button>
+        </div>
+        <div id="fichaBrainOutput" class="ai-output-box hidden"></div>
+        <div id="fichaBrainActions" class="hidden" style="margin-top:8px; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn-secondary btn-sm" onclick="copyFichaBrainAnswer()">📋 Copiar para Delegar</button>
+        </div>
+      </div>
 
       ${(() => {
         const th = computeDealThermometer(company, contactList.length, noteList);
@@ -2202,10 +2229,24 @@
                   </div>
                   <div class="field-group">
                     <div id="mentionAutocompleteBox" class="mention-popup hidden"></div>
-                    <textarea id="noteContenido" rows="3" required oninput="handleNoteMentionTyping(this)" placeholder="Escribe aquí el avance o próximo paso... Usa @ para alertar a un compañero de equipo."></textarea>
+                    <textarea id="noteContenido" rows="3" required oninput="handleNoteMentionTyping(this)" onpaste="handleNotePasteAttachment(event)" placeholder="Escribe aquí el avance o próximo paso... Usa @ para alertar a un compañero o pega una imagen/voucher con Ctrl+V."></textarea>
+                  </div>
+                  <div id="noteAttachmentPreview" class="hidden" style="padding:8px 12px; border:1px dashed var(--brand-primary); border-radius:8px; background:var(--brand-light); display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                      <img id="noteAttachmentThumb" src="" alt="Adjunto" style="height:44px; width:44px; object-fit:cover; border-radius:6px; border:1px solid var(--border-color);" />
+                      <div>
+                        <strong id="noteAttachmentLabel" style="font-size:12px; color:var(--brand-primary); display:block;">📎 Imagen adjunta lista</strong>
+                        <span style="font-size:11px; color:var(--text-secondary);">Se guardará con ícono de vista previa y descarga</span>
+                      </div>
+                    </div>
+                    <button type="button" class="btn-danger btn-sm" onclick="clearNoteAttachment()">Quitar</button>
                   </div>
                   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <div id="taggedUsersChips" style="font-size:12px; color:var(--brand-primary); font-weight:600;"></div>
+                    <div class="toolbar">
+                      <input type="file" id="noteAttachmentFile" accept="image/*" class="hidden" onchange="handleNoteFileAttachment(event)" />
+                      <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('noteAttachmentFile').click()">📎 Adjuntar Voucher / Imagen</button>
+                      <span id="taggedUsersChips" style="font-size:12px; color:var(--brand-primary); font-weight:600;"></span>
+                    </div>
                     <button type="submit" class="btn-primary btn-sm">Guardar y Notificar</button>
                   </div>
                 </form>
@@ -2227,6 +2268,17 @@
                       <span style="font-size:12px; color:var(--text-muted);">${formatDateTime(n.fecha_creacion)}</span>
                     </div>
                     <p style="font-size:14px; white-space:pre-wrap;">${highlightMentionsHtml(n.contenido)}</p>
+                    ${(() => {
+                      const attUrl = n.archivo_adjunto_url || getNoteLocalAttachment(n.id);
+                      if (!attUrl) return '';
+                      return `
+                        <div style="margin-top:8px;">
+                          <button type="button" class="btn-secondary btn-sm" style="background:#FAF5FF; border-color:var(--brand-border); color:var(--brand-primary);" onclick="openNoteAttachmentViewer('${n.id}')">
+                            📎 Comprobante / Imagen adjunta &nbsp;·&nbsp; 👁️ Ver / Descargar
+                          </button>
+                        </div>
+                      `;
+                    })()}
                     ${n.es_tarea ? `
                       <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
                         <span>Vence: <strong>${n.fecha_vencimiento ? formatDateTime(n.fecha_vencimiento) : 'Sin fecha'}</strong></span>
@@ -2266,9 +2318,26 @@
           id_usuario_autor: state.user.id
         };
 
+        if (state.pendingNoteAttachment) {
+          payload.archivo_adjunto_url = state.pendingNoteAttachment;
+        }
+
         try {
-          const { data: insertedNote, error } = await supabase.from('notes').insert([payload]).select().single();
-          if (error) throw error;
+          let insertedNote = null;
+          const res1 = await supabase.from('notes').insert([payload]).select().single();
+          if (res1.error) {
+            // Si la columna archivo_adjunto_url aún no existe en la tabla notes, guardar sin esa columna y respaldar la imagen localmente
+            const { archivo_adjunto_url, ...fallbackPayload } = payload;
+            const res2 = await supabase.from('notes').insert([fallbackPayload]).select().single();
+            if (res2.error) throw res2.error;
+            insertedNote = res2.data;
+          } else {
+            insertedNote = res1.data;
+          }
+
+          if (insertedNote && state.pendingNoteAttachment) {
+            saveNoteLocalAttachment(insertedNote.id, state.pendingNoteAttachment);
+          }
 
           await supabase.from('companies').update({ fecha_actualizacion: new Date().toISOString() }).eq('id', company.id);
 
@@ -2350,6 +2419,192 @@
     else list.push(stepId);
     localStorage.setItem(pvKey, JSON.stringify(list));
     await renderOperativoFicha360(companyId);
+  };
+
+
+  function getNoteLocalAttachment(noteId) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_note_attachments_v1') || '{}');
+      return map[noteId] || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveNoteLocalAttachment(noteId, dataUrl) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_note_attachments_v1') || '{}');
+      map[noteId] = dataUrl;
+      localStorage.setItem('kinetio_note_attachments_v1', JSON.stringify(map));
+    } catch {}
+  }
+
+  function compressImageDataUrl(file, callback) {
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const img = new Image();
+      img.onload = function () {
+        const maxW = 1100;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxW) {
+          h = Math.round((h * maxW) / w);
+          w = maxW;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', 0.80);
+        callback(compressed);
+      };
+      img.onerror = function () {
+        callback(ev.target.result);
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function setNoteAttachmentFromFile(file) {
+    compressImageDataUrl(file, (dataUrl) => {
+      state.pendingNoteAttachment = dataUrl;
+      state.pendingNoteAttachmentName = file.name || 'Captura_Adjunta.jpg';
+      const box = document.getElementById('noteAttachmentPreview');
+      const thumb = document.getElementById('noteAttachmentThumb');
+      const lbl = document.getElementById('noteAttachmentLabel');
+      if (thumb) thumb.src = dataUrl;
+      if (lbl) lbl.textContent = `📎 ${state.pendingNoteAttachmentName}`;
+      if (box) box.classList.remove('hidden');
+      showToast('Imagen adjuntada a la nota', 'success');
+    });
+  }
+
+  window.handleNotePasteAttachment = function (e) {
+    const items = e.clipboardData?.items || [];
+    for (let item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          setNoteAttachmentFromFile(file);
+        }
+        break;
+      }
+    }
+  };
+
+  window.handleNoteFileAttachment = function (e) {
+    const file = e.target.files?.[0];
+    if (file) setNoteAttachmentFromFile(file);
+  };
+
+  window.clearNoteAttachment = function () {
+    state.pendingNoteAttachment = null;
+    state.pendingNoteAttachmentName = '';
+    document.getElementById('noteAttachmentPreview')?.classList.add('hidden');
+    const inp = document.getElementById('noteAttachmentFile');
+    if (inp) inp.value = '';
+  };
+
+  window.openNoteAttachmentViewer = function (noteId) {
+    const ctxNotes = state.currentFichaContext?.notes || [];
+    const foundNote = ctxNotes.find(x => x.id === noteId);
+    const dataUrl = foundNote?.archivo_adjunto_url || getNoteLocalAttachment(noteId);
+    if (!dataUrl) {
+      showToast('No se encontró la imagen adjunta', 'error');
+      return;
+    }
+    const body = `
+      <div class="form-grid" style="text-align:center;">
+        <div style="background:var(--bg-subtle); padding:10px; border-radius:10px; border:1px solid var(--border-color);">
+          <img src="${dataUrl}" alt="Comprobante adjunto" style="max-width:100%; max-height:62vh; border-radius:8px; object-fit:contain;" />
+        </div>
+        <div class="modal-actions" style="justify-content:space-between;">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cerrar</button>
+          <a href="${dataUrl}" download="Kinetio_Adjunto_${noteId.slice(0, 8)}.jpg" class="btn-primary" style="text-decoration:none;">⬇️ Descargar Imagen</a>
+        </div>
+      </div>
+    `;
+    openModal('👁️ Vista Previa de Comprobante / Adjunto', body);
+  };
+
+  window.toggleFichaStatusBrainBox = function () {
+    const box = document.getElementById('fichaBrainStatusBox');
+    if (!box) return;
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden')) {
+      const out = document.getElementById('fichaBrainOutput');
+      if (out && out.classList.contains('hidden')) {
+        askFichaStatusBrain('Dame un resumen ejecutivo del estatus actual, últimos acuerdos y qué falta hacer con este cliente.');
+      }
+    }
+  };
+
+  window.askFichaStatusBrain = async function (presetQ = null) {
+    const ctx = state.currentFichaContext;
+    if (!ctx) return;
+    const inp = document.getElementById('fichaBrainInput');
+    if (presetQ && inp) inp.value = presetQ;
+    const question = (inp?.value || '').trim() || 'Dame un resumen ejecutivo del estatus actual, últimos acuerdos y qué falta hacer con este cliente.';
+
+    const btn = document.getElementById('btnAskFichaBrain');
+    const out = document.getElementById('fichaBrainOutput');
+    const acts = document.getElementById('fichaBrainActions');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Analizando...';
+    }
+
+    try {
+      const answer = await callArmAgent('estatus_cliente', {
+        question,
+        company: {
+          razon_social: ctx.company.razon_social,
+          nombre_comercial: ctx.company.nombre_fantasia,
+          ruc_dni: ctx.company.ruc_dni,
+          etapa: ctx.company.etapa_pipeline,
+          estado: ctx.company.estado,
+          valor_estimado: ctx.company.valor_estimado,
+          origen: ctx.company.origen,
+          dias_sin_movimiento: getDaysInactive(ctx.company)
+        },
+        contacts: (ctx.allContacts || []).map(c => ({
+          nombre: c.nombre_completo,
+          cargo: c.cargo,
+          telefono: c.telefono,
+          email: c.email
+        })),
+        notes: (ctx.notes || []).map(n => ({
+          fecha: n.fecha_creacion,
+          tipo: n.tipo,
+          contenido: n.contenido,
+          es_tarea: n.es_tarea,
+          estado_tarea: n.estado_tarea,
+          vence: n.fecha_vencimiento,
+          tiene_adjunto: Boolean(n.archivo_adjunto_url || getNoteLocalAttachment(n.id))
+        }))
+      });
+
+      if (out) {
+        out.textContent = answer;
+        out.classList.remove('hidden');
+      }
+      if (acts) acts.classList.remove('hidden');
+    } catch (err) {
+      showToast('Error al consultar estatus IA: ' + err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Consultar';
+      }
+    }
+  };
+
+  window.copyFichaBrainAnswer = async function () {
+    const txt = document.getElementById('fichaBrainOutput')?.textContent || '';
+    if (!txt) return;
+    await copyTextToClipboard(txt);
   };
 
   window.updateCompanyStageInline = async function (companyId, companyName, newStage) {
