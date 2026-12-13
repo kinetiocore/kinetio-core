@@ -461,7 +461,21 @@
           if (remember) localStorage.setItem('kinetio_remember_email', email);
           else localStorage.removeItem('kinetio_remember_email');
         } catch {}
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        let loginTargetEmail = email;
+        try {
+          const resLookup = await fetch('/api/manage-users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'resolve_login_email', login_email: email })
+          });
+          if (resLookup.ok) {
+            const lookupData = await resLookup.json();
+            if (lookupData?.resolved_email) {
+              loginTargetEmail = lookupData.resolved_email;
+            }
+          }
+        } catch {}
+        const { data, error } = await supabase.auth.signInWithPassword({ email: loginTargetEmail, password });
         if (error) throw error;
         if (data.user) {
           await bootstrapApp(data.user);
@@ -3480,7 +3494,10 @@
                         <strong>${escapeHtml(u.nombre_completo || 'Usuario')}</strong>
                       </div>
                     </td>
-                    <td>${escapeHtml(u.email)}</td>
+                    <td>
+                      <div>${escapeHtml(u.email)}</div>
+                      ${u.correo_respaldo ? `<div style="font-size:11px; color:var(--brand-primary);">🛡️ Respaldo: ${escapeHtml(u.correo_respaldo)}</div>` : ''}
+                    </td>
                     <td>
                       ${canManageThis
                         ? `<select style="width:auto; padding:5px 10px; font-size:12px;" onchange="changeUserRole('${u.id}', '${escapeHtml(u.email)}', this.value)">
@@ -3569,16 +3586,22 @@
             <input type="text" id="newCollabPass" required minlength="6" value="Peru1234" />
           </div>
         </div>
-        <div class="field-group">
-          <label>Rol Operativo en ${escapeHtml(state.tenant?.nombre_empresa || 'la Empresa')} *</label>
-          <select id="newCollabRole">
-            <option value="vendedor" selected>Vendedor Ejecutivo (Opera sus oportunidades e IA, sin exportación masiva)</option>
-            <option value="coordinador">Coordinador Comercial (Ve todo el equipo, audita Forecast/Churn)</option>
-            <option value="admin">Admin Empresa (Control total de la empresa y usuarios)</option>
-            <option value="postventa">Postventa / Soporte (Clientes Ganados y Guardián Churn)</option>
-            <option value="invitado">Invitado / Solo Lectura (Solo su empresa)</option>
-            <option value="auditor">Auditor Externo (Revisa CRM + Torre Holding sin editar)</option>
-          </select>
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Rol Operativo en ${escapeHtml(state.tenant?.nombre_empresa || 'la Empresa')} *</label>
+            <select id="newCollabRole">
+              <option value="vendedor" selected>Vendedor Ejecutivo (Opera sus oportunidades e IA, sin exportación masiva)</option>
+              <option value="coordinador">Coordinador Comercial (Ve todo el equipo, audita Forecast/Churn)</option>
+              <option value="admin">Admin Empresa (Control total de la empresa y usuarios)</option>
+              <option value="postventa">Postventa / Soporte (Clientes Ganados y Guardián Churn)</option>
+              <option value="invitado">Invitado / Solo Lectura (Solo su empresa)</option>
+              <option value="auditor">Auditor Externo (Revisa CRM + Torre Holding sin editar)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Correo de Respaldo (Opcional · Admin)</label>
+            <input type="email" id="newCollabBackupEmail" placeholder="respaldo@gmail.com" />
+          </div>
         </div>
         <div style="background:var(--bg-subtle); padding:10px 12px; border-radius:8px; font-size:12px; color:var(--text-secondary);">
           🎨 Se le asignará automáticamente un color distinto en el Calendario Colaborativo (editable por el usuario en cualquier momento).
@@ -3602,6 +3625,7 @@
         email: document.getElementById('newCollabEmail').value.trim().toLowerCase(),
         password: document.getElementById('newCollabPass').value,
         rol: document.getElementById('newCollabRole').value,
+        correo_respaldo: (document.getElementById('newCollabBackupEmail')?.value || '').trim().toLowerCase(),
         id_tenant: state.activeTenantId
       };
 
@@ -3615,6 +3639,7 @@
         nombre_completo: payload.nombre_completo,
         email: payload.email,
         rol: payload.rol,
+        correo_respaldo: payload.correo_respaldo || '',
         estado: 'activo'
       };
 
@@ -5916,6 +5941,20 @@
           <input type="text" id="accFullName" value="${escapeHtml(currentName)}" required />
         </div>
 
+        ${(state.isSuperAdmin || getEffectiveRole() === 'admin') ? (() => {
+          const meInTeam = state.users.find(x => x.id === state.user?.id);
+          const currentBackup = state.user?.user_metadata?.correo_respaldo || meInTeam?.correo_respaldo || '';
+          return `
+            <div class="field-group">
+              <label>🛡️ Correo Electrónico de Respaldo (Acceso Secundario · Opcional)</label>
+              <input type="email" id="accBackupEmail" value="${escapeHtml(currentBackup)}" placeholder="Ej. correo.personal@gmail.com" />
+              <span style="font-size:11.5px; color:var(--text-secondary);">
+                Te permite iniciar sesión con este correo secundario y tu misma contraseña en caso olvides o pierdas acceso a tu correo principal.
+              </span>
+            </div>
+          `;
+        })() : ''}
+
         <div style="border-top:1px solid var(--border-color); padding-top:12px; margin-top:4px;">
           <strong style="font-size:13.5px; display:block; margin-bottom:8px;">🔐 Cambiar Contraseña (Opcional — deja en blanco si no deseas cambiarla)</strong>
           <div class="form-row-2">
@@ -5967,20 +6006,41 @@
       btn.textContent = 'Guardando...';
 
       try {
-        // 1. Actualizar nombre visible si cambió
-        if (newName && state.user?.id && newName !== state.profile?.nombre_completo) {
+        // 1. Actualizar nombre visible y/o correo de respaldo
+        const backupInp = document.getElementById('accBackupEmail');
+        const newBackupEmail = backupInp ? backupInp.value.trim().toLowerCase() : undefined;
+        const userUpdates = {};
+        if (newName && newName !== state.profile?.nombre_completo) {
+          userUpdates.nombre_completo = newName;
+        }
+        if (newBackupEmail !== undefined) {
+          userUpdates.correo_respaldo = newBackupEmail;
+        }
+
+        if (state.user?.id && Object.keys(userUpdates).length > 0) {
           await fetch('/api/manage-users', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               action: 'update',
               user_id: state.user.id,
-              updates: { nombre_completo: newName }
+              updates: userUpdates
             })
           });
-          if (state.profile) state.profile.nombre_completo = newName;
-          document.getElementById('userName').textContent = newName;
-          document.getElementById('userAvatar').textContent = newName.charAt(0).toUpperCase();
+          if (userUpdates.nombre_completo) {
+            if (state.profile) state.profile.nombre_completo = newName;
+            document.getElementById('userName').textContent = newName;
+            document.getElementById('userAvatar').textContent = newName.charAt(0).toUpperCase();
+          }
+          if (newBackupEmail !== undefined) {
+            if (!state.user.user_metadata) state.user.user_metadata = {};
+            state.user.user_metadata.correo_respaldo = newBackupEmail;
+            const meIdx = state.users.findIndex(x => x.id === state.user.id);
+            if (meIdx !== -1) {
+              state.users[meIdx].correo_respaldo = newBackupEmail;
+              saveStoredTeamUser(state.activeTenantId, state.users[meIdx]);
+            }
+          }
         }
 
         // 2. Actualizar contraseña en Supabase Auth si ingresó una nueva
