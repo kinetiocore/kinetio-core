@@ -72,7 +72,8 @@ module.exports = async function handler(req, res) {
             nombre_completo: existingProf?.nombre_completo || au.user_metadata?.nombre_completo || au.email.split('@')[0],
             email: (existingProf?.email || au.email || '').toLowerCase(),
             rol: existingProf?.rol || au.user_metadata?.rol || 'vendedor',
-            estado: existingProf?.estado || 'activo'
+            estado: existingProf?.estado || 'activo',
+            correo_respaldo: au.user_metadata?.correo_respaldo || ''
           };
           tenantUsersMap.set(au.id, merged);
 
@@ -96,7 +97,8 @@ module.exports = async function handler(req, res) {
 
     // ==================== 2. CREAR O VINCULAR COLABORADOR ====================
     if (action === 'create') {
-      const { email, password, nombre_completo, rol } = bodyData;
+      const { email, password, nombre_completo, rol, correo_respaldo } = bodyData;
+      const cleanBackupEmail = correo_respaldo ? String(correo_respaldo).trim().toLowerCase() : '';
       if (!email || !password || !nombre_completo || !id_tenant) {
         return res.status(400).json({ error: 'Faltan datos obligatorios (nombre, correo, contraseña o empresa)' });
       }
@@ -115,7 +117,7 @@ module.exports = async function handler(req, res) {
           email: cleanEmail,
           password: String(password),
           email_confirm: true,
-          user_metadata: { nombre_completo: cleanName, rol: cleanRole, id_tenant }
+          user_metadata: { nombre_completo: cleanName, rol: cleanRole, id_tenant, ...(cleanBackupEmail ? { correo_respaldo: cleanBackupEmail } : {}) }
         })
       });
 
@@ -145,7 +147,7 @@ module.exports = async function handler(req, res) {
               body: JSON.stringify({
                 password: String(password),
                 email_confirm: true,
-                user_metadata: { nombre_completo: cleanName, rol: cleanRole, id_tenant }
+                user_metadata: { nombre_completo: cleanName, rol: cleanRole, id_tenant, ...(cleanBackupEmail ? { correo_respaldo: cleanBackupEmail } : {}) }
               })
             });
           } else {
@@ -194,27 +196,85 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const savedUser = Array.isArray(profData) ? profData[0] : (profData?.id ? profData : profilePayload);
+      const savedUser = { ...(Array.isArray(profData) ? profData[0] : (profData?.id ? profData : profilePayload)), correo_respaldo: cleanBackupEmail };
       return res.status(200).json({ user: savedUser });
     }
 
-    // ==================== 3. ACTUALIZAR ROL O ESTADO ====================
+    // ==================== 3. ACTUALIZAR ROL, ESTADO O CORREO DE RESPALDO ====================
     if (action === 'update') {
       const { user_id, updates } = bodyData;
       if (!user_id || !updates) return res.status(400).json({ error: 'Falta user_id o updates' });
 
-      const resp = await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user_id)}`, {
-        method: 'PATCH',
-        headers: { ...headers, 'Prefer': 'return=representation' },
-        body: JSON.stringify(updates)
-      });
-      const text = await resp.text();
-      let data = {};
-      try { data = JSON.parse(text); } catch { data = {}; }
-      if (!resp.ok) {
-        return res.status(resp.status).json({ error: data?.message || 'Error al actualizar colaborador' });
+      const { correo_respaldo, ...profileUpdates } = updates;
+      let updatedProfile = null;
+
+      if (Object.keys(profileUpdates).length > 0) {
+        const resp = await fetch(`${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(user_id)}`, {
+          method: 'PATCH',
+          headers: { ...headers, 'Prefer': 'return=representation' },
+          body: JSON.stringify(profileUpdates)
+        });
+        const text = await resp.text();
+        let data = {};
+        try { data = JSON.parse(text); } catch { data = {}; }
+        if (!resp.ok) {
+          return res.status(resp.status).json({ error: data?.message || 'Error al actualizar colaborador' });
+        }
+        updatedProfile = Array.isArray(data) ? data[0] : data;
       }
-      return res.status(200).json({ user: Array.isArray(data) ? data[0] : data });
+
+      // Sincronizar rol y/o correo_respaldo en Auth user_metadata
+      if (profileUpdates.rol || profileUpdates.nombre_completo || correo_respaldo !== undefined) {
+        const metaUpdates = {};
+        if (profileUpdates.rol) metaUpdates.rol = profileUpdates.rol;
+        if (profileUpdates.nombre_completo) metaUpdates.nombre_completo = profileUpdates.nombre_completo;
+        if (correo_respaldo !== undefined) {
+          metaUpdates.correo_respaldo = String(correo_respaldo || '').trim().toLowerCase();
+        }
+        await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(user_id)}`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({ user_metadata: metaUpdates })
+        });
+      }
+
+      return res.status(200).json({
+        user: {
+          ...(updatedProfile || { id: user_id }),
+          ...(correo_respaldo !== undefined ? { correo_respaldo: String(correo_respaldo || '').trim().toLowerCase() } : {})
+        }
+      });
+    }
+
+    // ==================== 3B. RESOLVER CORREO PRINCIPAL DESDE CORREO DE RESPALDO ====================
+    if (action === 'resolve_login_email') {
+      const { login_email } = bodyData;
+      const needle = String(login_email || '').trim().toLowerCase();
+      if (!needle) return res.status(400).json({ error: 'Falta login_email' });
+
+      const authListResp = await fetch(`${supabaseUrl}/auth/v1/admin/users?page=1&per_page=200`, {
+        method: 'GET',
+        headers
+      });
+      let authUsers = [];
+      try {
+        const aData = await authListResp.json();
+        if (Array.isArray(aData?.users)) authUsers = aData.users;
+      } catch {}
+
+      // Si coincide directo como correo principal, devolverlo
+      const directMatch = authUsers.find(u => String(u.email || '').toLowerCase() === needle);
+      if (directMatch) {
+        return res.status(200).json({ resolved_email: directMatch.email, matched_via: 'primary' });
+      }
+
+      // Si coincide como correo_respaldo en user_metadata, devolver el correo principal vinculado
+      const backupMatch = authUsers.find(u => String(u.user_metadata?.correo_respaldo || '').toLowerCase() === needle);
+      if (backupMatch) {
+        return res.status(200).json({ resolved_email: backupMatch.email, matched_via: 'backup' });
+      }
+
+      return res.status(200).json({ resolved_email: needle, matched_via: 'none' });
     }
 
     // ==================== 4. ELIMINAR COLABORADOR (PROFILES + AUTH) ====================
