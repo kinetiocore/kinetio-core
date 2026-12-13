@@ -14,6 +14,7 @@
     tenant: null,
     modules: null,
     isSuperAdmin: false,
+    isAuditor: false,
     isSupportView: false,
     mode: 'operativo', // 'operativo' | 'holding'
     activeRoute: 'dashboard',
@@ -104,6 +105,15 @@
       scope: 'Clientes Ganados, Ficha 360°, Calendario y Guardián Churn',
       canExport: false,
       canEdit: true,
+      canDelete: false,
+      canManageUsers: false
+    },
+    {
+      code: 'auditor',
+      name: 'Auditor Externo (Solo Lectura)',
+      scope: 'Revisa CRM + Torre Holding en modo solo lectura (sin crear, editar ni eliminar)',
+      canExport: false,
+      canEdit: false,
       canDelete: false,
       canManageUsers: false
     },
@@ -222,7 +232,12 @@
 
   function getEffectiveRole() {
     if (state.isSuperAdmin) return 'super_admin';
+    if (state.isAuditor) return 'auditor';
     return (state.profile?.rol || 'vendedor').toLowerCase();
+  }
+
+  function canAccessHoldingView() {
+    return Boolean(state.isSuperAdmin || state.isAuditor);
   }
 
   function getRolePerms() {
@@ -339,6 +354,19 @@
       const dd = document.getElementById('notifDropdown');
       if (wrap && dd && !wrap.contains(e.target)) {
         dd.classList.add('hidden');
+      }
+      const uWrap = document.querySelector('.user-menu-wrapper');
+      const uDd = document.getElementById('userAccountDropdown');
+      if (uWrap && uDd && !uWrap.contains(e.target)) {
+        uDd.classList.add('hidden');
+      }
+    });
+
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setTimeout(() => {
+          openMyAccountSettingsModal(true);
+        }, 400);
       }
     });
 
@@ -467,14 +495,18 @@
       state.profile = profile;
       state.homeTenantId = profile.id_tenant;
       state.activeTenantId = profile.id_tenant;
-      state.isSuperAdmin = profile.rol === 'super_admin';
+      const rLower = String(profile.rol || '').toLowerCase();
+      state.isSuperAdmin = rLower === 'super_admin';
+      state.isAuditor = rLower === 'auditor' || rLower === 'auditor_holding' || rLower === 'revisor';
       document.getElementById('userName').textContent = profile.nombre_completo || user.email;
-      document.getElementById('userRole').textContent = (profile.rol || 'usuario').replace('_', ' ');
+      document.getElementById('userRole').textContent = state.isAuditor ? 'AUDITOR (SOLO LECTURA)' : (profile.rol || 'usuario').replace('_', ' ');
       document.getElementById('userAvatar').textContent = (profile.nombre_completo || user.email).charAt(0).toUpperCase();
+      const dropMail = document.getElementById('userDropEmail');
+      if (dropMail) dropMail.textContent = user.email || profile.email || '';
     }
 
     const dualBox = document.getElementById('dualModeBox');
-    if (state.isSuperAdmin) {
+    if (canAccessHoldingView()) {
       dualBox.classList.remove('hidden');
     } else {
       dualBox.classList.add('hidden');
@@ -533,6 +565,8 @@
     if (tenant) {
       state.tenant = tenant;
       document.getElementById('activeTenantName').textContent = tenant.nombre_empresa || 'Mi Empresa';
+      const dropTen = document.getElementById('userDropTenant');
+      if (dropTen) dropTen.textContent = tenant.nombre_empresa || 'Kinetio Core';
     }
 
     const supBanner = document.getElementById('supportBanner');
@@ -642,7 +676,7 @@
 
   // ================= CONMUTADOR MODO DUAL + MODO SOPORTE TENANT =================
   window.switchWorkspaceMode = async function (newMode) {
-    if (!state.isSuperAdmin && newMode === 'holding') return;
+    if (!canAccessHoldingView() && newMode === 'holding') return;
     state.mode = newMode;
 
     document.getElementById('btnModeOperativo').classList.toggle('active', newMode === 'operativo');
@@ -665,7 +699,7 @@
   };
 
   window.enterSupportTenantView = async function (tenantId) {
-    if (!state.isSuperAdmin) return;
+    if (!canAccessHoldingView()) return;
     state.activeTenantId = tenantId;
     state.isSupportView = tenantId !== state.homeTenantId;
     await loadTenantContext();
@@ -795,7 +829,7 @@
       <div class="panel-card">
         <div class="panel-header">
           <h2>Empresas en el Ecosistema Kinetio Core (${state.tenants.length})</h2>
-          <button type="button" class="btn-primary btn-sm" onclick="openNewTenantModal()">+ Nueva Empresa Cliente</button>
+          ${state.isSuperAdmin ? `<button type="button" class="btn-primary btn-sm" onclick="openNewTenantModal()">+ Nueva Empresa Cliente</button>` : `<span class="badge badge-info">👁️ Modo Auditoría (Solo Lectura)</span>`}
         </div>
         <div class="table-responsive">
           <table>
@@ -841,7 +875,7 @@
                       <td>
                         <div class="toolbar">
                           <button type="button" class="btn-secondary btn-sm" onclick="enterSupportTenantView('${t.id}')">👁️ Entrar como Soporte</button>
-                          <button type="button" class="btn-secondary btn-sm" onclick="openEditTenantModal('${t.id}')">Gestionar</button>
+                          ${state.isSuperAdmin ? `<button type="button" class="btn-secondary btn-sm" onclick="openEditTenantModal('${t.id}')">Gestionar</button>` : ``}
                         </div>
                       </td>
                     </tr>
@@ -3542,7 +3576,8 @@
             <option value="coordinador">Coordinador Comercial (Ve todo el equipo, audita Forecast/Churn)</option>
             <option value="admin">Admin Empresa (Control total de la empresa y usuarios)</option>
             <option value="postventa">Postventa / Soporte (Clientes Ganados y Guardián Churn)</option>
-            <option value="invitado">Invitado / Solo Lectura (Auditoría sin editar)</option>
+            <option value="invitado">Invitado / Solo Lectura (Solo su empresa)</option>
+            <option value="auditor">Auditor Externo (Revisa CRM + Torre Holding sin editar)</option>
           </select>
         </div>
         <div style="background:var(--bg-subtle); padding:10px 12px; border-radius:8px; font-size:12px; color:var(--text-secondary);">
@@ -5842,6 +5877,134 @@
       el.style.opacity = '0';
       setTimeout(() => el.remove(), 300);
     }, 3200);
+  };
+
+
+  window.toggleUserAccountDropdown = function () {
+    const dd = document.getElementById('userAccountDropdown');
+    if (!dd) return;
+    dd.classList.toggle('hidden');
+  };
+
+  window.openMyAccountSettingsModal = function (isRecoveryMode = false) {
+    document.getElementById('userAccountDropdown')?.classList.add('hidden');
+    const currentName = state.profile?.nombre_completo || state.user?.email || '';
+    const currentEmail = state.user?.email || state.profile?.email || '';
+    const currentRole = state.isAuditor ? 'Auditor Externo (Solo Lectura)' : (state.profile?.rol || 'usuario').replace('_', ' ').toUpperCase();
+
+    const body = `
+      <form id="formMyAccountSettings" class="form-grid">
+        ${isRecoveryMode ? `
+          <div class="alert-info" style="margin-bottom:4px;">
+            🔑 <strong>Recuperación de Acceso:</strong> Ingresa y confirma tu nueva contraseña abajo para guardar el cambio.
+          </div>
+        ` : ''}
+
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Correo de Acceso</label>
+            <input type="email" value="${escapeHtml(currentEmail)}" disabled style="background:var(--bg-subtle);" />
+          </div>
+          <div class="field-group">
+            <label>Rol Asignado</label>
+            <input type="text" value="${escapeHtml(currentRole)}" disabled style="background:var(--bg-subtle);" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Nombre Visible en el Sistema *</label>
+          <input type="text" id="accFullName" value="${escapeHtml(currentName)}" required />
+        </div>
+
+        <div style="border-top:1px solid var(--border-color); padding-top:12px; margin-top:4px;">
+          <strong style="font-size:13.5px; display:block; margin-bottom:8px;">🔐 Cambiar Contraseña (Opcional — deja en blanco si no deseas cambiarla)</strong>
+          <div class="form-row-2">
+            <div class="field-group">
+              <label>Nueva Contraseña (mín. 6 caracteres)</label>
+              <div class="password-input-wrap">
+                <input type="password" id="accNewPassword" minlength="6" placeholder="••••••••" autocomplete="new-password" />
+                <button type="button" class="password-eye-btn" onclick="toggleAccountPassField('accNewPassword', this)" title="Mostrar/Ocultar">👁️</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Confirmar Nueva Contraseña</label>
+              <div class="password-input-wrap">
+                <input type="password" id="accConfirmPassword" minlength="6" placeholder="••••••••" autocomplete="new-password" />
+                <button type="button" class="password-eye-btn" onclick="toggleAccountPassField('accConfirmPassword', this)" title="Mostrar/Ocultar">👁️</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
+          <button type="submit" id="btnSaveMyAccount" class="btn-primary">💾 Guardar Cambios de Cuenta</button>
+        </div>
+      </form>
+    `;
+
+    openModal('🔐 Mi Cuenta y Seguridad', body);
+
+    document.getElementById('formMyAccountSettings').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveMyAccount');
+      const newName = document.getElementById('accFullName').value.trim();
+      const newPass = document.getElementById('accNewPassword').value;
+      const confirmPass = document.getElementById('accConfirmPassword').value;
+
+      if (newPass || confirmPass) {
+        if (newPass.length < 6) {
+          showToast('La nueva contraseña debe tener al menos 6 caracteres', 'error');
+          return;
+        }
+        if (newPass !== confirmPass) {
+          showToast('Las contraseñas no coinciden', 'error');
+          return;
+        }
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+
+      try {
+        // 1. Actualizar nombre visible si cambió
+        if (newName && state.user?.id && newName !== state.profile?.nombre_completo) {
+          await fetch('/api/manage-users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'update',
+              user_id: state.user.id,
+              updates: { nombre_completo: newName }
+            })
+          });
+          if (state.profile) state.profile.nombre_completo = newName;
+          document.getElementById('userName').textContent = newName;
+          document.getElementById('userAvatar').textContent = newName.charAt(0).toUpperCase();
+        }
+
+        // 2. Actualizar contraseña en Supabase Auth si ingresó una nueva
+        if (newPass) {
+          const { error: passErr } = await supabase.auth.updateUser({ password: newPass });
+          if (passErr) throw passErr;
+        }
+
+        closeModal();
+        showToast(newPass ? '¡Nombre y contraseña actualizados correctamente!' : 'Datos de cuenta actualizados', 'success');
+      } catch (err) {
+        showToast('Error al actualizar cuenta: ' + err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = '💾 Guardar Cambios de Cuenta';
+      }
+    });
+  };
+
+  window.toggleAccountPassField = function (inputId, btn) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const nextType = inp.type === 'password' ? 'text' : 'password';
+    inp.type = nextType;
+    if (btn) btn.textContent = nextType === 'text' ? '🙈' : '👁️';
   };
 
   window.logout = async function () {

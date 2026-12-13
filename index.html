@@ -162,11 +162,33 @@
             </div>
           </div>
 
-          <div class="user-chip">
-            <div id="userAvatar" class="avatar-circle">D</div>
-            <div class="user-meta">
-              <span id="userName" class="user-name">Cargando...</span>
-              <span id="userRole" class="user-role">...</span>
+          <div class="user-menu-wrapper">
+            <button type="button" id="btnUserChip" class="user-chip user-chip-btn" onclick="toggleUserAccountDropdown()" title="Opciones de mi cuenta">
+              <div id="userAvatar" class="avatar-circle">D</div>
+              <div class="user-meta" style="text-align:left;">
+                <span id="userName" class="user-name">Cargando...</span>
+                <span id="userRole" class="user-role">...</span>
+              </div>
+              <span class="user-chip-caret">▾</span>
+            </button>
+            <div id="userAccountDropdown" class="user-dropdown hidden">
+              <div class="user-drop-header">
+                <strong id="userDropEmail" style="font-size:12px; color:var(--text-primary); display:block; word-break:break-all;">usuario@empresa.com</strong>
+                <span id="userDropTenant" style="font-size:11px; color:var(--text-secondary);">Kinetio Core</span>
+              </div>
+              <button type="button" class="user-drop-item" onclick="openMyAccountSettingsModal()">
+                <span>🔐</span>
+                <span>Mi Cuenta y Contraseña</span>
+              </button>
+              <button type="button" class="user-drop-item" onclick="document.getElementById('userAccountDropdown')?.classList.add('hidden'); openCalendarColorModal();">
+                <span>🎨</span>
+                <span>Mi Color en Calendario</span>
+              </button>
+              <div class="user-drop-divider"></div>
+              <button type="button" class="user-drop-item danger" onclick="logout()">
+                <span>🚪</span>
+                <span>Cerrar Sesión</span>
+              </button>
             </div>
           </div>
         </div>
