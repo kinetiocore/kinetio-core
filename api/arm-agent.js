@@ -104,6 +104,31 @@ Evalúa la oportunidad comercial (empresa, etapa, valor, contactos e historial d
       userParts.push({
         text: `Oportunidad a evaluar:\nEmpresa: ${JSON.stringify(payload.company || {})}\nContactos: ${JSON.stringify(payload.contacts || [])}\nHistorial: ${JSON.stringify(payload.notes || [])}`
       });
+    } else if (agent === 'recompra_predictiva') {
+      expectJson = true;
+      systemInstruction = `Eres el Especialista de Recompra Predictiva y Fidelización de Kinetio Core.
+Un cliente habitual ha superado su ciclo regular de compra/reposición. Redacta un mensaje cercano, natural y breve para WhatsApp recordándole su pedido o servicio habitual y facilitándole la reposición en 1 clic, sin sonar invasivo.
+Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
+{
+  "enfoque": "Breve justificación en 1 línea",
+  "whatsapp_mensaje": "Mensaje listo para enviar por WhatsApp (máximo 320 caracteres)"
+}`;
+      userParts.push({
+        text: `Perfil Comercial Emisor: ${JSON.stringify(payload.companyProfile || {})}\nCliente: ${JSON.stringify(payload.company || {})}\nContacto: ${JSON.stringify(payload.contact || {})}\nCiclo habitual (días): ${payload.frecuencia_dias || 30}\nDías sin comprar: ${payload.dias_inactivo || 35}\nPedido / Servicio habitual: ${payload.pedido_habitual || 'su servicio/pedido regular'}`
+      });
+    } else if (agent === 'secuencia_3_toques') {
+      expectJson = true;
+      systemInstruction = `Eres el Especialista de Seguimiento Comercial en 3 Toques ("Tú apruebas") de Kinetio Core.
+Genera una secuencia práctica de 3 mensajes cortos para WhatsApp (Día 1: Confirmar recepción y generar interés, Día 3: Resolver dudas y aportar valor, Día 5: Cierre amable o pausa sin presión) usando el Perfil Comercial de la empresa y los datos del prospecto.
+Responde ÚNICAMENTE con un objeto JSON válido con estas claves:
+{
+  "dia_1": "Mensaje breve para el Día 1 (máximo 280 caracteres)",
+  "dia_3": "Mensaje breve para el Día 3 (máximo 280 caracteres)",
+  "dia_5": "Mensaje breve para el Día 5 (máximo 280 caracteres)"
+}`;
+      userParts.push({
+        text: `Perfil Comercial Emisor: ${JSON.stringify(payload.companyProfile || {})}\nProspecto: ${JSON.stringify(payload.company || {})}\nContacto: ${JSON.stringify(payload.contact || {})}\nHistorial reciente: ${JSON.stringify(payload.notes || [])}`
+      });
     } else if (agent === 'seguimiento_proactivo') {
       expectJson = true;
       systemInstruction = `Eres el Especialista de Seguimiento Proactivo de Kinetio Core ARM.
