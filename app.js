@@ -230,6 +230,47 @@
     return Math.max(0, totalDays - elapsedDays);
   }
 
+
+  // =========================================================================
+  // HITO 8 (v1.2.0): COBRANZA RÁPIDA, RECOMPRA PREDICTIVA Y RESUMEN WHATSAPP
+  // =========================================================================
+  function getCompanyCobroStatus(companyId) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_cobro_v1') || '{}');
+      return map[companyId] || 'al_dia';
+    } catch {
+      return 'al_dia';
+    }
+  }
+
+  function saveCompanyCobroStatus(companyId, status) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_cobro_v1') || '{}');
+      map[companyId] = status === 'por_cobrar' ? 'por_cobrar' : 'al_dia';
+      localStorage.setItem('kinetio_cobro_v1', JSON.stringify(map));
+    } catch {}
+  }
+
+  function getCompanyRecompraConfig(companyId) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_recompra_v1') || '{}');
+      return map[companyId] || { frecuencia_dias: 0, pedido_habitual: '' };
+    } catch {
+      return { frecuencia_dias: 0, pedido_habitual: '' };
+    }
+  }
+
+  function saveCompanyRecompraConfig(companyId, cfg) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_recompra_v1') || '{}');
+      map[companyId] = {
+        frecuencia_dias: Number(cfg.frecuencia_dias) || 0,
+        pedido_habitual: String(cfg.pedido_habitual || '').trim()
+      };
+      localStorage.setItem('kinetio_recompra_v1', JSON.stringify(map));
+    } catch {}
+  }
+
   function getEffectiveRole() {
     if (state.isSuperAdmin) return 'super_admin';
     if (state.isAuditor) return 'auditor';
@@ -573,8 +614,11 @@
               }
             </p>
             <div class="toolbar" style="justify-content:center;">
-              <a href="mailto:soporte@kinetiostudio.com?subject=${encodeURIComponent('Activación / Reactivación Plan — ' + (state.tenant.nombre_empresa || ''))}" class="btn-primary" style="text-decoration:none;">
-                ✉️ Contactar a Soporte Kinetio Studio
+              <a href="https://wa.me/51942135455?text=${encodeURIComponent('Hola Kinetio Studio, necesito activar o reactivar el plan de ' + (state.tenant.nombre_empresa || 'mi empresa') + ' en Kinetio Core.')}" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;">
+                💬 Activar por WhatsApp
+              </a>
+              <a href="mailto:soporte@kinetiostudio.com?subject=${encodeURIComponent('Activación / Reactivación Plan — ' + (state.tenant.nombre_empresa || ''))}" class="btn-secondary" style="text-decoration:none;">
+                ✉️ Soporte Correo
               </a>
               <button type="button" class="btn-secondary" onclick="logout()">Cerrar Sesión</button>
             </div>
@@ -834,7 +878,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio (v1.1.0)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
+    setTopbar('Torre de Control — Kinetio Studio (v1.2.0)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -862,7 +906,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">v1.1.0</div>
+          <div class="kpi-value" style="color:var(--success);">v1.2.0</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
@@ -1654,6 +1698,95 @@
         </div>
       </div>
 
+      <!-- HITO 8: PULSO DE COBRANZA, ATRIBUCIÓN DE ORIGEN Y RESUMEN WHATSAPP -->
+      ${(() => {
+        const porCobrarList = metrics.ganados.filter(c => getCompanyCobroStatus(c.id) === 'por_cobrar');
+        const montoPorCobrar = porCobrarList.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
+        const convRate = state.companies.length > 0 ? Math.round((metrics.ganados.length / state.companies.length) * 100) : 0;
+
+        // Atribución de origen
+        const originCounts = {};
+        state.companies.forEach(c => {
+          const orig = c.origen || 'Directo';
+          if (!originCounts[orig]) originCounts[orig] = { total: 0, ganados: 0, monto: 0 };
+          originCounts[orig].total++;
+          if (c.etapa_pipeline === 'ganado') {
+            originCounts[orig].ganados++;
+            originCounts[orig].monto += (Number(c.valor_estimado) || 0);
+          }
+        });
+        const originEntries = Object.entries(originCounts).sort((a, b) => b[1].total - a[1].total);
+
+        // Alertas de recompra predictiva en clientes ganados
+        const recompraAlerts = metrics.ganados.filter(c => {
+          const rc = getCompanyRecompraConfig(c.id);
+          if (!rc.frecuencia_dias || rc.frecuencia_dias <= 0) return false;
+          return getDaysInactive(c) >= rc.frecuencia_dias;
+        });
+
+        return `
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>⚡ Pulso Comercial del Día, Cobranza y Origen de Ventas</h2>
+                <span style="font-size:12px; color:var(--text-secondary);">Conversión global: <strong>${convRate}%</strong> · Por cobrar: <strong style="color:${montoPorCobrar > 0 ? 'var(--warning)' : 'var(--success)'};">S/ ${montoPorCobrar.toFixed(2)}</strong> (${porCobrarList.length} cuentas)</span>
+              </div>
+              <button type="button" class="btn-success-soft btn-sm" onclick="copyDailyWhatsAppExecutiveSummary()">📲 Copiar Resumen del Día (WhatsApp)</button>
+            </div>
+            <div class="panel-body">
+              <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <span style="font-size:12px; font-weight:700; color:var(--text-secondary);">De dónde vienen tus clientes:</span>
+                ${originEntries.length === 0
+                  ? `<span style="font-size:12px; color:var(--text-muted);">Registra tus primeros clientes para ver la atribución por canal.</span>`
+                  : originEntries.map(([orig, info]) => `
+                    <span class="badge badge-neutral" style="padding:5px 12px;">
+                      <strong>${escapeHtml(orig)}:</strong>&nbsp;${info.total} leads · ${info.ganados} cierres (S/ ${info.monto.toFixed(0)})
+                    </span>
+                  `).join('')
+                }
+              </div>
+            </div>
+          </div>
+
+          ${recompraAlerts.length > 0 ? `
+            <div class="panel-card" style="border-color:#FDE68A;">
+              <div class="panel-header" style="background:#FFFBEB;">
+                <h2 style="color:#B45309;">🔄 Alertas de Recompra Predictiva (${recompraAlerts.length})</h2>
+                <span style="font-size:12px; color:#B45309;">Clientes habituales que superaron su ciclo normal de pedido</span>
+              </div>
+              <div class="table-responsive">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Cliente</th>
+                      <th>Ciclo Habitual</th>
+                      <th>Pedido / Servicio Frecuente</th>
+                      <th>Acción ("Tú apruebas")</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${recompraAlerts.map(c => {
+                      const rc = getCompanyRecompraConfig(c.id);
+                      const days = getDaysInactive(c);
+                      return `
+                        <tr>
+                          <td><strong style="cursor:pointer; color:var(--brand-primary);" onclick="navigateTo('ficha', '${c.id}')">${escapeHtml(c.nombre_fantasia || c.razon_social)}</strong></td>
+                          <td><span class="badge badge-warning">Cada ${rc.frecuencia_dias}d · Lleva ${days}d</span></td>
+                          <td style="font-size:13px;">${escapeHtml(rc.pedido_habitual || 'Servicio / pedido regular')}</td>
+                          <td>
+                            <button type="button" class="btn-primary btn-sm" onclick="navigateTo('ficha', '${c.id}')">💬 Aprobar y Recordar</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+        `;
+      })()}
+
       ${recontactAlerts.length > 0 ? `
         <div class="panel-card" style="border-color:#99F6E4;">
           <div class="panel-header" style="background:#F0FDFA;">
@@ -1820,6 +1953,28 @@
       window.recalcRoiSimulator(Math.max(139, Math.round(metrics.arpu || 139)), metrics.bruto);
     }
   }
+
+
+  window.copyDailyWhatsAppExecutiveSummary = async function () {
+    const metrics = computeCommercialMetrics(state.companies);
+    const porCobrar = metrics.ganados.filter(c => getCompanyCobroStatus(c.id) === 'por_cobrar');
+    const montoPorCobrar = porCobrar.reduce((s, c) => s + (Number(c.valor_estimado) || 0), 0);
+    const pendingTasks = state.tasks.filter(t => t.estado_tarea === 'pendiente').length;
+    const recompraCount = metrics.ganados.filter(c => {
+      const rc = getCompanyRecompraConfig(c.id);
+      return rc.frecuencia_dias > 0 && getDaysInactive(c) >= rc.frecuencia_dias;
+    }).length;
+
+    const today = new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
+    const msg = `📊 *Resumen Ejecutivo — ${state.tenant?.nombre_empresa || 'Mi Empresa'}* (${today})\n\n` +
+      `• *Cartera Activa:* S/ ${metrics.bruto.toFixed(2)} (Forecast real: S/ ${metrics.forecastPonderado.toFixed(2)})\n` +
+      `• *Ventas Ganadas:* ${metrics.ganados.length} clientes (S/ ${metrics.valorGanado.toFixed(2)})\n` +
+      `• *Por Cobrar:* ${porCobrar.length} cuentas (S/ ${montoPorCobrar.toFixed(2)})\n` +
+      `• *Alertas de Recompra:* ${recompraCount} clientes listos para reposición\n` +
+      `• *Tareas Pendientes:* ${pendingTasks} actividades\n\n` +
+      `_Generado desde Kinetio Core_`;
+    await copyTextToClipboard(msg);
+  };
 
   // =========================================================================
   // DIRECTORIO DE CLIENTES + IMPORTADOR UNIVERSAL DUAL (PLANTILLA + IA)
@@ -2469,16 +2624,19 @@
         </div>
       </div>
 
-      ${company.etapa_pipeline === 'contactado' && perms.canEdit ? `
+      ${(company.etapa_pipeline === 'contactado' || company.etapa_pipeline === 'cotizacion_enviada') && perms.canEdit ? `
         <div class="ai-hero-card" style="padding:14px 18px; margin-bottom:14px; border-color:#BAE6FD; background:linear-gradient(135deg, #F0F9FF 0%, #FFFFFF 100%);">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
-              <span class="badge badge-info" style="margin-bottom:4px;">⚡ Seguimiento Proactivo IA · Etapa Contactado</span>
+              <span class="badge badge-info" style="margin-bottom:4px;">⚡ Seguimiento Guiado ("Tú apruebas")</span>
               <div style="font-size:13px; color:var(--text-primary);">
-                Este prospecto ya fue contactado. Genera su siguiente mensaje personalizado de WhatsApp con los datos de tu empresa para avanzar a reunión o propuesta.
+                Genera un mensaje puntual de WhatsApp o una secuencia completa de 3 toques (Día 1, Día 3 y Día 5) lista para aprobar y enviar.
               </div>
             </div>
-            <button type="button" id="btnProactiveFollowup" class="btn-primary btn-sm" onclick="runProactiveContactadoFollowup()">💬 Sugerir WhatsApp de Avance</button>
+            <div class="toolbar">
+              <button type="button" id="btnProactiveFollowup" class="btn-secondary btn-sm" onclick="runProactiveContactadoFollowup()">💬 Mensaje Rápido</button>
+              <button type="button" id="btnSeq3Toques" class="btn-primary btn-sm" onclick="runSecuencia3ToquesIA()">📋 Secuencia 3 Toques (Día 1·3·5)</button>
+            </div>
           </div>
           <div id="proactiveFollowupBox" class="hidden" style="margin-top:12px;"></div>
         </div>
@@ -2562,8 +2720,8 @@
                 <div class="panel-header" style="background:#F0FDF4;">
                   <h2 style="color:#15803D;">📦 Entrega & Postventa (${pvPct}%)</h2>
                 </div>
-                <div class="panel-body" style="display:flex; flex-direction:column; gap:8px;">
-                  <div class="progress-track" style="margin-bottom:4px;"><div class="progress-fill" style="width:${pvPct}%; background:var(--success);"></div></div>
+                <div class="panel-body" style="display:flex; flex-direction:column; gap:10px;">
+                  <div class="progress-track" style="margin-bottom:2px;"><div class="progress-fill" style="width:${pvPct}%; background:var(--success);"></div></div>
                   ${pvSteps.map(st => {
                     const chk = pvDone.includes(st.id);
                     return `
@@ -2573,6 +2731,41 @@
                       </label>
                     `;
                   }).join('')}
+
+                  <div style="border-top:1px solid #DCFCE7; padding-top:10px; margin-top:4px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                      <strong style="font-size:12.5px; color:var(--text-primary);">💳 Estado de Cobro:</strong>
+                      <select style="width:auto; padding:4px 8px; font-size:12px;" ${!perms.canEdit ? 'disabled' : ''} onchange="updateCompanyCobroInline('${company.id}', this.value)">
+                        <option value="al_dia" ${getCompanyCobroStatus(company.id) === 'al_dia' ? 'selected' : ''}>✓ Al día / Pagado</option>
+                        <option value="por_cobrar" ${getCompanyCobroStatus(company.id) === 'por_cobrar' ? 'selected' : ''}>⏳ Por Cobrar</option>
+                      </select>
+                    </div>
+                    ${(() => {
+                      const rc = getCompanyRecompraConfig(company.id);
+                      return `
+                        <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">
+                          <strong>🔄 Ciclo de Recompra Predictiva:</strong>
+                        </div>
+                        <div style="display:flex; gap:6px; margin-bottom:6px;">
+                          <select id="rcFreqSelect" style="width:125px; padding:5px 8px; font-size:12px;" ${!perms.canEdit ? 'disabled' : ''}>
+                            <option value="0" ${rc.frecuencia_dias === 0 ? 'selected' : ''}>Única vez</option>
+                            <option value="15" ${rc.frecuencia_dias === 15 ? 'selected' : ''}>Cada 15 días</option>
+                            <option value="30" ${rc.frecuencia_dias === 30 ? 'selected' : ''}>Cada 30 días</option>
+                            <option value="60" ${rc.frecuencia_dias === 60 ? 'selected' : ''}>Cada 60 días</option>
+                            <option value="90" ${rc.frecuencia_dias === 90 ? 'selected' : ''}>Cada 90 días</option>
+                          </select>
+                          <input type="text" id="rcHabitualInput" value="${escapeHtml(rc.pedido_habitual || '')}" placeholder="Pedido habitual..." style="flex:1; padding:5px 8px; font-size:12px;" ${!perms.canEdit ? 'disabled' : ''} />
+                        </div>
+                        ${perms.canEdit ? `
+                          <div class="toolbar">
+                            <button type="button" class="btn-secondary btn-sm" onclick="saveCompanyRecompraInline('${company.id}')">💾 Guardar Ciclo</button>
+                            <button type="button" id="btnRecompraIA" class="btn-primary btn-sm" onclick="runRecompraPredictivaIA('${company.id}')">💬 Recordatorio Recompra IA</button>
+                          </div>
+                          <div id="recompraIaBox" class="hidden" style="margin-top:8px;"></div>
+                        ` : ''}
+                      `;
+                    })()}
+                  </div>
                 </div>
               </div>
             `;
@@ -3015,6 +3208,121 @@
       showToast('Seguimiento registrado en el historial 360°', 'success');
       await renderOperativoFicha360(companyId);
     } catch {}
+  };
+
+
+  window.updateCompanyCobroInline = function (companyId, val) {
+    saveCompanyCobroStatus(companyId, val);
+    showToast(val === 'por_cobrar' ? 'Marcado como Por Cobrar' : 'Cobro marcado Al día', 'success');
+  };
+
+  window.saveCompanyRecompraInline = function (companyId) {
+    const freq = parseInt(document.getElementById('rcFreqSelect')?.value || '0', 10);
+    const ped = document.getElementById('rcHabitualInput')?.value || '';
+    saveCompanyRecompraConfig(companyId, { frecuencia_dias: freq, pedido_habitual: ped });
+    showToast('Ciclo de recompra guardado', 'success');
+  };
+
+  window.runRecompraPredictivaIA = async function (companyId) {
+    const ctx = state.currentFichaContext;
+    if (!ctx) return;
+    const btn = document.getElementById('btnRecompraIA');
+    const box = document.getElementById('recompraIaBox');
+    const rc = getCompanyRecompraConfig(companyId);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Redactando...';
+    }
+    try {
+      const res = await callArmAgent('recompra_predictiva', {
+        companyProfile: getCompanyAiContext(state.activeTenantId),
+        company: { nombre: ctx.company.nombre_fantasia || ctx.company.razon_social },
+        contact: ctx.contact ? { nombre: ctx.contact.nombre_completo } : null,
+        frecuencia_dias: rc.frecuencia_dias || 30,
+        dias_inactivo: getDaysInactive(ctx.company),
+        pedido_habitual: rc.pedido_habitual || 'su pedido o servicio habitual'
+      });
+      const waMsg = res.whatsapp_mensaje || '';
+      const cleanPhone = (ctx.contact?.telefono || '').replace(/[^0-9]/g, '');
+      const waPhone = cleanPhone.startsWith('51') ? cleanPhone : (cleanPhone.length === 9 ? '51' + cleanPhone : cleanPhone);
+      const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}` : '';
+      if (box) {
+        box.classList.remove('hidden');
+        box.innerHTML = `
+          <div class="ai-output-box" style="margin-top:0; font-size:12.5px;">${escapeHtml(waMsg)}</div>
+          <div class="toolbar" style="margin-top:6px;">
+            <button type="button" class="btn-secondary btn-sm" onclick="copyTextToClipboard(${JSON.stringify(waMsg)})">📋 Copiar</button>
+            ${waUrl ? `<button type="button" class="btn-success-soft btn-sm" onclick="sendAndLogProactiveWhatsApp('${companyId}', ${JSON.stringify(waUrl)}, ${JSON.stringify(waMsg)})">🚀 Aprobar y Enviar</button>` : ''}
+          </div>
+        `;
+      }
+    } catch (err) {
+      showToast('Error al generar recordatorio: ' + err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '💬 Recordatorio Recompra IA';
+      }
+    }
+  };
+
+  window.runSecuencia3ToquesIA = async function () {
+    const ctx = state.currentFichaContext;
+    if (!ctx) return;
+    const btn = document.getElementById('btnSeq3Toques');
+    const box = document.getElementById('proactiveFollowupBox');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Generando 3 toques...';
+    }
+    try {
+      const res = await callArmAgent('secuencia_3_toques', {
+        companyProfile: getCompanyAiContext(state.activeTenantId),
+        company: {
+          nombre: ctx.company.nombre_fantasia || ctx.company.razon_social,
+          etapa: ctx.company.etapa_pipeline,
+          valor: ctx.company.valor_estimado
+        },
+        contact: ctx.contact ? { nombre: ctx.contact.nombre_completo, cargo: ctx.contact.cargo } : null,
+        notes: ctx.notes.slice(0, 6).map(n => n.contenido)
+      });
+
+      const cleanPhone = (ctx.contact?.telefono || '').replace(/[^0-9]/g, '');
+      const waPhone = cleanPhone.startsWith('51') ? cleanPhone : (cleanPhone.length === 9 ? '51' + cleanPhone : cleanPhone);
+      const steps = [
+        { label: 'Día 1 · Confirmación e Interés', msg: res.dia_1 || '' },
+        { label: 'Día 3 · Valor y Dudas', msg: res.dia_3 || '' },
+        { label: 'Día 5 · Cierre o Pausa Amable', msg: res.dia_5 || '' }
+      ];
+
+      if (box) {
+        box.classList.remove('hidden');
+        box.innerHTML = `
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+            ${steps.map(st => {
+              const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(st.msg)}` : '';
+              return `
+                <div style="background:#FFFFFF; border:1px solid var(--border-color); border-radius:8px; padding:10px;">
+                  <strong style="font-size:12px; color:var(--brand-primary); display:block; margin-bottom:4px;">${st.label}</strong>
+                  <p style="font-size:12.5px; color:var(--text-primary); margin-bottom:8px; white-space:pre-wrap;">${escapeHtml(st.msg)}</p>
+                  <div class="toolbar">
+                    <button type="button" class="btn-secondary btn-sm" onclick="copyTextToClipboard(${JSON.stringify(st.msg)})">📋 Copiar</button>
+                    ${waUrl ? `<button type="button" class="btn-success-soft btn-sm" onclick="sendAndLogProactiveWhatsApp('${ctx.company.id}', ${JSON.stringify(waUrl)}, ${JSON.stringify(st.msg)})">🚀 Aprobar y Enviar</button>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+    } catch (err) {
+      showToast('Error al generar secuencia: ' + err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📋 Secuencia 3 Toques (Día 1·3·5)';
+      }
+    }
   };
 
   window.toggleFichaStatusBrainBox = function () {
@@ -5793,7 +6101,7 @@
 
   <div class="footer">
     <span>Kinetio Studio · San Miguel, Lima, Perú · kinetiostudio.com</span>
-    <span>contacto@kinetiostudio.com · Documento generado desde Kinetio Core ARM</span>
+    <span>contacto@kinetiostudio.com · WhatsApp: +51 942 135 455 · Kinetio Core</span>
   </div>
 </body>
 </html>`;
@@ -5868,7 +6176,7 @@
             <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
               <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
               <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
-                <strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com<br>
+                <strong>Versión Activa:</strong> Kinetio Core v1.2.0 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
                 <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
               </div>
               <div>
