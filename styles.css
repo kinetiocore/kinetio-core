@@ -1865,3 +1865,21 @@ tr:hover td {
   background: var(--border-color);
   margin: 6px 0;
 }
+
+
+/* ================= KANBAN HORIZONTAL FLUIDO EN ESCRITORIO Y MÓVIL ================= */
+.kanban-wrapper {
+  display: flex !important;
+  flex-direction: row !important;
+  overflow-x: auto !important;
+  gap: 14px !important;
+  padding-bottom: 14px !important;
+  align-items: flex-start !important;
+  scroll-snap-type: x proximity;
+}
+
+.kanban-col {
+  min-width: 265px !important;
+  width: 265px !important;
+  flex-shrink: 0 !important;
+}

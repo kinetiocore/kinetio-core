@@ -233,7 +233,7 @@
   function getEffectiveRole() {
     if (state.isSuperAdmin) return 'super_admin';
     if (state.isAuditor) return 'auditor';
-    return (state.profile?.rol || 'vendedor').toLowerCase();
+    const r = (state.profile?.rol || 'invitado').toLowerCase().trim(); return (r === 'usuario' || r === 'user') ? 'invitado' : r;
   }
 
   function canAccessHoldingView() {
@@ -505,19 +505,41 @@
       .eq('id', user.id)
       .single();
 
-    if (profile) {
-      state.profile = profile;
-      state.homeTenantId = profile.id_tenant;
-      state.activeTenantId = profile.id_tenant;
-      const rLower = String(profile.rol || '').toLowerCase();
-      state.isSuperAdmin = rLower === 'super_admin';
-      state.isAuditor = rLower === 'auditor' || rLower === 'auditor_holding' || rLower === 'revisor';
-      document.getElementById('userName').textContent = profile.nombre_completo || user.email;
-      document.getElementById('userRole').textContent = state.isAuditor ? 'AUDITOR (SOLO LECTURA)' : (profile.rol || 'usuario').replace('_', ' ');
-      document.getElementById('userAvatar').textContent = (profile.nombre_completo || user.email).charAt(0).toUpperCase();
-      const dropMail = document.getElementById('userDropEmail');
-      if (dropMail) dropMail.textContent = user.email || profile.email || '';
-    }
+    let authUser = user;
+    try {
+      const { data: uRes } = await supabase.auth.getUser();
+      if (uRes?.user) authUser = uRes.user;
+    } catch {}
+    state.user = authUser;
+
+    const fallbackName = authUser.user_metadata?.nombre_completo || (authUser.email || 'Usuario').split('@')[0];
+    const normalizedRole = (() => {
+      const raw = String(profile?.rol || authUser.user_metadata?.rol || 'invitado').toLowerCase().trim();
+      if (raw === 'usuario' || raw === 'user' || !raw) return 'invitado';
+      return raw;
+    })();
+
+    state.profile = {
+      ...(profile || {}),
+      id: authUser.id,
+      email: authUser.email || profile?.email || '',
+      nombre_completo: profile?.nombre_completo || fallbackName,
+      rol: normalizedRole,
+      id_tenant: profile?.id_tenant || authUser.user_metadata?.id_tenant || state.activeTenantId
+    };
+
+    state.homeTenantId = state.profile.id_tenant;
+    state.activeTenantId = state.profile.id_tenant;
+    state.isSuperAdmin = normalizedRole === 'super_admin';
+    state.isAuditor = normalizedRole === 'auditor' || normalizedRole === 'auditor_holding' || normalizedRole === 'revisor';
+
+    document.getElementById('userName').textContent = state.profile.nombre_completo;
+    document.getElementById('userRole').textContent = state.isAuditor
+      ? 'AUDITOR (SOLO LECTURA)'
+      : (normalizedRole === 'invitado' ? 'INVITADO (SOLO LECTURA)' : normalizedRole.replace('_', ' '));
+    document.getElementById('userAvatar').textContent = state.profile.nombre_completo.charAt(0).toUpperCase();
+    const dropMail = document.getElementById('userDropEmail');
+    if (dropMail) dropMail.textContent = authUser.email || state.profile.email || '';
 
     const dualBox = document.getElementById('dualModeBox');
     if (canAccessHoldingView()) {
@@ -772,6 +794,11 @@
 
   window.navigateTo = async function (route, paramId = null) {
     state.activeRoute = route;
+    try {
+      if (window.location.hash !== `#/${route}`) {
+        window.history.replaceState(null, '', `#/${route}`);
+      }
+    } catch {}
     if (paramId) state.selectedCompanyId = paramId;
     renderNavigation();
     toggleMobileSidebar(false);
@@ -3456,7 +3483,8 @@
 
     const perms = getRolePerms();
     const limitUsers = state.tenant?.limite_usuarios || 3;
-    const limitLabel = limitUsers >= 999 ? 'Ilimitado' : `${state.users.length} / ${limitUsers} usuarios`;
+    const shownUsersCount = Math.max(state.users.length, state.profile ? 1 : 0);
+    const limitLabel = limitUsers >= 999 ? 'Ilimitado' : `${shownUsersCount} / ${limitUsers} usuarios`;
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
@@ -4923,7 +4951,10 @@
       <div class="panel-card">
         <div class="panel-header">
           <h2>Listado de Tareas y Recontactos (${state.tasks.length})</h2>
-          <button class="btn-secondary btn-sm" onclick="navigateTo('clientes')">Ir a Clientes para crear tarea</button>
+          <div class="toolbar">
+            ${getRolePerms().canEdit ? `<button type="button" class="btn-primary btn-sm" onclick="openNewTaskModal()">+ Nueva Tarea</button>` : `<span class="badge badge-neutral">Solo Lectura</span>`}
+            <button type="button" class="btn-secondary btn-sm" onclick="navigateTo('clientes')">Ver Clientes</button>
+          </div>
         </div>
         <div class="table-responsive">
           <table>
@@ -4968,6 +4999,67 @@
       </div>
     `;
   }
+
+
+  window.openNewTaskModal = function () {
+    if (!getRolePerms().canEdit) {
+      showToast('Tu rol es de solo lectura', 'error');
+      return;
+    }
+    const tomorrowStr = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10) + 'T10:00';
+    const compOptions = state.companies.length
+      ? state.companies.map(c => `<option value="${c.id}">${escapeHtml(c.nombre_fantasia || c.razon_social)}</option>`).join('')
+      : `<option value="">-- Selecciona o crea un cliente primero --</option>`;
+
+    const body = `
+      <form id="formNewTaskDirect" class="form-grid">
+        <div class="field-group">
+          <label>Cliente / Empresa Asociada *</label>
+          <select id="tskCompanyId" required>${compOptions}</select>
+        </div>
+        <div class="field-group">
+          <label>Descripción de la Tarea / Seguimiento *</label>
+          <input type="text" id="tskContent" required placeholder="Ej. Llamar para confirmar reunión de cierre" />
+        </div>
+        <div class="field-group">
+          <label>Fecha y Hora de Vencimiento *</label>
+          <input type="datetime-local" id="tskDue" value="${tomorrowStr}" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar Tarea</button>
+        </div>
+      </form>
+    `;
+    openModal('Nueva Tarea de Seguimiento', body);
+
+    document.getElementById('formNewTaskDirect').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const companyId = document.getElementById('tskCompanyId').value;
+      if (!companyId) {
+        showToast('Selecciona un cliente válido', 'error');
+        return;
+      }
+      try {
+        const { error } = await supabase.from('notes').insert([{
+          id_tenant: state.activeTenantId,
+          id_empresa: companyId,
+          contenido: document.getElementById('tskContent').value.trim(),
+          tipo: 'tarea',
+          es_tarea: true,
+          fecha_vencimiento: new Date(document.getElementById('tskDue').value).toISOString(),
+          estado_tarea: 'pendiente',
+          id_usuario_autor: state.user.id
+        }]);
+        if (error) throw error;
+        closeModal();
+        showToast('Tarea creada correctamente', 'success');
+        await renderOperativoTareas();
+      } catch (err) {
+        showToast('Error al crear tarea: ' + err.message, 'error');
+      }
+    });
+  };
 
   async function renderOperativoConfig() {
     setTopbar('Configuración de Rubro, Contexto IA y Módulos ERP', 'Personaliza el conocimiento comercial de tu IA, plantilla de rubro y flujos automáticos');
@@ -5184,11 +5276,13 @@
             <div class="panel-header">
               <h2>2. Ítems de la Propuesta Económica</h2>
               <div class="toolbar">
-                <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('start')">+ Plan Start (S/ 79)</button>
-                <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('pro')">+ Plan Pro (S/ 139)</button>
-                <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('business')">+ Business (S/ 299)</button>
+                ${(state.activeTenantId === state.homeTenantId && getRolePerms().canEdit) ? `
+                  <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('start')">+ Plan Start (S/ 79)</button>
+                  <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('pro')">+ Plan Pro (S/ 139)</button>
+                  <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('business')">+ Business (S/ 299)</button>
+                ` : ''}
                 <button type="button" class="btn-secondary btn-sm" onclick="openCustomCatalogModal()">📦 Mi Catálogo</button>
-                <button type="button" class="btn-primary btn-sm" onclick="addQuoteBlankItem()">+ Ítem Libre</button>
+                ${getRolePerms().canEdit ? `<button type="button" class="btn-primary btn-sm" onclick="addQuoteBlankItem()">+ Ítem Libre</button>` : ''}
               </div>
             </div>
             <div class="panel-body">
@@ -5752,7 +5846,7 @@
             <span class="ai-badge-live">🤖 SOPORTE TÉCNICO AUTÓNOMO 24/7</span>
             <h2 style="font-size:17px; margin-top:8px;">¿Tienes alguna duda sobre cómo usar Kinetio Core?</h2>
             <p style="font-size:13px; color:var(--text-secondary); margin-bottom:12px;">
-              Pregúntame cualquier cosa (ej. *"¿Cómo importo mi Excel?"*, *"¿Cómo calculo el IGV en una propuesta?"*, *"¿Qué puede hacer un Vendedor vs Coordinador?"*).
+              Pregúntame cualquier cosa (ej. <em>"¿Cómo importo mi Excel?"</em>, <em>"¿Cómo calculo el IGV en una propuesta?"</em>, <em>"¿Qué puede hacer un Vendedor vs Coordinador?"</em>).
             </p>
             <div class="field-group">
               <textarea id="helpAiQuestion" rows="3" placeholder="Escribe aquí tu consulta operativa..."></textarea>
@@ -5961,14 +6055,14 @@
             <div class="field-group">
               <label>Nueva Contraseña (mín. 6 caracteres)</label>
               <div class="password-input-wrap">
-                <input type="password" id="accNewPassword" minlength="6" placeholder="••••••••" autocomplete="new-password" />
+                <input type="password" id="accNewPassword" value="" minlength="6" placeholder="Escribe nueva clave (mín. 6)" autocomplete="new-password" />
                 <button type="button" class="password-eye-btn" onclick="toggleAccountPassField('accNewPassword', this)" title="Mostrar/Ocultar">👁️</button>
               </div>
             </div>
             <div class="field-group">
               <label>Confirmar Nueva Contraseña</label>
               <div class="password-input-wrap">
-                <input type="password" id="accConfirmPassword" minlength="6" placeholder="••••••••" autocomplete="new-password" />
+                <input type="password" id="accConfirmPassword" value="" minlength="6" placeholder="Repite la nueva clave" autocomplete="new-password" />
                 <button type="button" class="password-eye-btn" onclick="toggleAccountPassField('accConfirmPassword', this)" title="Mostrar/Ocultar">👁️</button>
               </div>
             </div>
