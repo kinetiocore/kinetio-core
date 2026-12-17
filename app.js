@@ -271,6 +271,43 @@
     } catch {}
   }
 
+
+  // =========================================================================
+  // CAMPOS PERSONALIZADOS SIN CÓDIGO (ADAPTABILIDAD INSTANTÁNEA POR EMPRESA)
+  // =========================================================================
+  function getTenantCustomFields(tenantId) {
+    try {
+      const list = JSON.parse(localStorage.getItem(`kinetio_custom_fields_${tenantId}`) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveTenantCustomFields(tenantId, fields) {
+    try {
+      localStorage.setItem(`kinetio_custom_fields_${tenantId}`, JSON.stringify(fields));
+    } catch {}
+  }
+
+  function getCompanyCustomFieldValues(companyId) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_cf_values_v1') || '{}');
+      return map[companyId] || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveCompanyCustomFieldValue(companyId, fieldKey, val) {
+    try {
+      const map = JSON.parse(localStorage.getItem('kinetio_cf_values_v1') || '{}');
+      if (!map[companyId]) map[companyId] = {};
+      map[companyId][fieldKey] = String(val || '').trim();
+      localStorage.setItem('kinetio_cf_values_v1', JSON.stringify(map));
+    } catch {}
+  }
+
   function getEffectiveRole() {
     if (state.isSuperAdmin) return 'super_admin';
     if (state.isAuditor) return 'auditor';
@@ -878,7 +915,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio (v1.3.1)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
+    setTopbar('Torre de Control — Kinetio Studio (v1.3.2)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -906,7 +943,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">v1.3.1</div>
+          <div class="kpi-value" style="color:var(--success);">v1.3.2</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
@@ -2701,6 +2738,22 @@
                   ${PIPELINE_STAGES.map(st => `<option value="${st.id}" ${company.etapa_pipeline === st.id ? 'selected' : ''}>${st.label} (${Math.round(st.prob * 100)}%)</option>`).join('')}
                 </select>
               </div>
+              ${(() => {
+                const cfs = getTenantCustomFields(state.activeTenantId);
+                if (!cfs.length) return '';
+                const vals = getCompanyCustomFieldValues(company.id);
+                return `
+                  <div style="border-top:1px solid var(--border-color); padding-top:10px; margin-top:2px; display:flex; flex-direction:column; gap:8px;">
+                    <span style="font-size:11px; font-weight:700; color:var(--brand-primary); text-transform:uppercase;">Campos Personalizados</span>
+                    ${cfs.map(cf => `
+                      <div class="field-group">
+                        <label style="font-size:11.5px; color:var(--text-secondary);">${escapeHtml(cf.label)}</label>
+                        <input type="text" value="${escapeHtml(vals[cf.key] || '')}" placeholder="Completar..." ${!perms.canEdit ? 'disabled' : ''} onchange="updateCompanyCustomFieldInline('${company.id}', '${cf.key}', this.value)" style="padding:6px 10px; font-size:13px;" />
+                      </div>
+                    `).join('')}
+                  </div>
+                `;
+              })()}
             </div>
           </div>
 
@@ -5464,8 +5517,91 @@
           </div>
         </div>
       </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>3. Campos Personalizados Sin Código (Ficha 360°)</h2>
+            <span style="font-size:12px; color:var(--text-secondary);">Agrega campos propios de tu operación o país al instante, sin depender de programación</span>
+          </div>
+          <span class="badge badge-purple">No-Code</span>
+        </div>
+        <div class="panel-body">
+          ${perms.canManageUsers ? `
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+              <input type="text" id="newCustomFieldLabel" style="flex:1; min-width:220px;" placeholder="Ej. Dirección de entrega, Código cliente, País / Delegación..." />
+              <button type="button" class="btn-primary btn-sm" onclick="addTenantCustomField()">+ Agregar Campo</button>
+            </div>
+          ` : ''}
+          ${(() => {
+            const cfs = getTenantCustomFields(state.activeTenantId);
+            if (!cfs.length) {
+              return `<p style="font-size:13px; color:var(--text-muted);">Aún no has creado campos personalizados. Los que agregues aparecerán automáticamente en cada Ficha 360°.</p>`;
+            }
+            return `<div style="display:flex; flex-wrap:wrap; gap:8px;">
+              ${cfs.map(cf => `
+                <span class="badge badge-purple" style="padding:6px 12px; gap:8px;">
+                  <span>${escapeHtml(cf.label)}</span>
+                  ${perms.canManageUsers ? `<button type="button" style="background:none; border:none; color:var(--brand-primary); font-weight:800; cursor:pointer;" onclick="removeTenantCustomField('${cf.key}')">×</button>` : ''}
+                </span>
+              `).join('')}
+            </div>`;
+          })()}
+        </div>
+      </div>
     `;
   }
+
+  window.updateCompanyCustomFieldInline = function (companyId, fieldKey, val) {
+    saveCompanyCustomFieldValue(companyId, fieldKey, val);
+    showToast('Campo personalizado guardado', 'success');
+  };
+
+  window.addTenantCustomField = async function () {
+    const inp = document.getElementById('newCustomFieldLabel');
+    const label = (inp?.value || '').trim();
+    if (!label) {
+      showToast('Escribe el nombre del campo nuevo', 'error');
+      return;
+    }
+    const list = getTenantCustomFields(state.activeTenantId);
+    const key = 'cf_' + Date.now();
+    list.push({ key, label });
+    saveTenantCustomFields(state.activeTenantId, list);
+    showToast(`Campo "${label}" agregado a tus Fichas 360°`, 'success');
+    await renderOperativoConfig();
+  };
+
+  window.removeTenantCustomField = async function (fieldKey) {
+    const list = getTenantCustomFields(state.activeTenantId).filter(x => x.key !== fieldKey);
+    saveTenantCustomFields(state.activeTenantId, list);
+    showToast('Campo personalizado eliminado', 'success');
+    await renderOperativoConfig();
+  };
+
+  window.downloadFullTenantBackupJSON = function () {
+    if (!getRolePerms().canExport) {
+      showToast('Solo Admin o Coordinador pueden descargar respaldos completos', 'error');
+      return;
+    }
+    const backup = {
+      exported_at: new Date().toISOString(),
+      version: 'Kinetio Core v1.3.2 Enterprise',
+      tenant: state.tenant?.nombre_empresa || 'Mi Empresa',
+      companies: state.companies,
+      tasks: state.tasks,
+      events: state.events,
+      custom_fields: getTenantCustomFields(state.activeTenantId)
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Kinetio_Backup_${(state.tenant?.nombre_empresa || 'Empresa').replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Respaldo completo JSON descargado', 'success');
+  };
 
   window.applyRubroTemplate = async function (rubroKey) {
     localStorage.setItem(`kinetio_rubro_${state.activeTenantId}`, rubroKey);
@@ -6606,13 +6742,17 @@
             <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
               <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
               <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
-                <strong>Versión Activa:</strong> Kinetio Core v1.3.1 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
+                <strong>Versión Activa:</strong> Kinetio Core v1.3.2 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
                 <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
               </div>
-              <div>
+              <div class="toolbar">
                 <a href="mailto:soporte@kinetiostudio.com?subject=${encodeURIComponent('Solicitud de Soporte — ' + (state.tenant?.nombre_empresa || 'Kinetio Core'))}" class="btn-secondary btn-sm" style="text-decoration:none;">
                   ✉️ Abrir Ticket por Correo
                 </a>
+                ${getRolePerms().canExport ? `<button type="button" class="btn-secondary btn-sm" onclick="downloadFullTenantBackupJSON()">⬇️ Descargar Respaldo Completo (JSON)</button>` : ''}
+              </div>
+              <div style="font-size:11.5px; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:8px;">
+                🛡️ <strong>Seguridad Multi-Tenant:</strong> Aislamiento de datos por empresa (RLS), cifrado HTTPS/TLS, control granular de 7 roles, bloqueo de exportación para vendedores y correo de respaldo para administradores.
               </div>
             </div>
           </div>
