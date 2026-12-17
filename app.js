@@ -878,7 +878,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio (v1.3.0)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
+    setTopbar('Torre de Control — Kinetio Studio (v1.3.1)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -906,7 +906,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">v1.3.0</div>
+          <div class="kpi-value" style="color:var(--success);">v1.3.1</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
@@ -4182,7 +4182,7 @@
         companies: compactCompanies,
         tasks: [{ tarea: 'Consulta del usuario: ' + q, vence: 'Hoy' }]
       });
-      out.textContent = text;
+      out.innerHTML = formatAiMarkdown(text);
       out.classList.remove('hidden');
     } catch (err) {
       showToast('Error en Oráculo de Cartera: ' + err.message, 'error');
@@ -4419,7 +4419,7 @@
         tasks: compactTasks
       });
 
-      out.textContent = text;
+      out.innerHTML = formatAiMarkdown(text);
       out.classList.remove('hidden');
     } catch (err) {
       showToast('Error Agente 2: ' + err.message, 'error');
@@ -4445,7 +4445,7 @@
       }));
 
       const text = await callArmAgent('guardian_postventa', { companies: compactCompanies });
-      out.textContent = text;
+      out.innerHTML = formatAiMarkdown(text);
       out.classList.remove('hidden');
     } catch (err) {
       showToast('Error Agente 4: ' + err.message, 'error');
@@ -5440,20 +5440,22 @@
         <div class="panel-body">
           <div class="modules-grid">
             ${ERP_MODULES.map(m => {
-              const active = Boolean(state.modules && state.modules[m.key]);
+              const isCoreIncluded = m.key === 'modulo_facturacion' && (!state.modules || state.modules[m.key] !== false);
+              const active = isCoreIncluded || Boolean(state.modules && state.modules[m.key]);
+              const waReqUrl = `https://wa.me/51942135455?text=${encodeURIComponent('Hola Kinetio Studio, deseo solicitar la activación del módulo "' + m.name + '" para ' + (state.tenant?.nombre_empresa || 'mi empresa') + '.')}`;
               return `
                 <div class="module-card ${active ? 'enabled' : ''}">
                   <div>
                     <div class="module-title">${m.name}</div>
                     <div class="module-desc">${m.desc}</div>
                   </div>
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span class="badge ${active ? 'badge-success' : 'badge-neutral'}">
-                      ${active ? 'Activado' : 'Inactivo'}
+                      ${active ? '✓ Activo' : 'Disponible'}
                     </span>
                     ${perms.canManageUsers
                       ? `<button type="button" class="btn-secondary btn-sm" onclick="toggleTenantErpModule('${m.key}', ${!active})">${active ? 'Desactivar' : 'Activar Módulo'}</button>`
-                      : ''
+                      : (!active ? `<a href="${waReqUrl}" target="_blank" rel="noopener" class="btn-secondary btn-sm" style="text-decoration:none;">💬 Solicitar activación</a>` : `<span style="font-size:11.5px; color:var(--success); font-weight:600;">Incluido en tu plan</span>`)
                     }
                   </div>
                 </div>
@@ -5862,12 +5864,41 @@
   window.handleBrandKitLogoSelect = function (e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    compressImageDataUrl(file, (dataUrl) => {
-      const hiddenInp = document.getElementById('bkLogoDataUrl');
-      const wrap = document.getElementById('bkLogoPreviewWrap');
-      if (hiddenInp) hiddenInp.value = dataUrl;
-      if (wrap) wrap.innerHTML = `<img src="${dataUrl}" style="max-width:100%; max-height:100%; object-fit:contain;" />`;
-    });
+    const reader = new FileReader();
+    reader.onload = function (ev) {
+      const img = new Image();
+      img.onload = function () {
+        const maxDim = 420;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        // Mantener PNG transparente para logos sin fondo negro
+        const dataUrl = canvas.toDataURL('image/png');
+        const hiddenInp = document.getElementById('bkLogoDataUrl');
+        const wrap = document.getElementById('bkLogoPreviewWrap');
+        if (hiddenInp) hiddenInp.value = dataUrl;
+        if (wrap) wrap.innerHTML = `<img src="${dataUrl}" style="max-width:100%; max-height:100%; object-fit:contain;" />`;
+      };
+      img.onerror = function () {
+        const dataUrl = ev.target.result;
+        const hiddenInp = document.getElementById('bkLogoDataUrl');
+        const wrap = document.getElementById('bkLogoPreviewWrap');
+        if (hiddenInp) hiddenInp.value = dataUrl;
+        if (wrap) wrap.innerHTML = `<img src="${dataUrl}" style="max-width:100%; max-height:100%; object-fit:contain;" />`;
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
   };
 
   window.clearBrandKitLogo = function () {
@@ -5892,8 +5923,10 @@
     const selectedComp = prefillCompanyId ? state.companies.find(c => c.id === prefillCompanyId) : (state.companies[0] || null);
     const brandKit = getTenantBrandKit(tenantId);
 
+    const isHoldingFounderQuote = state.isSuperAdmin && tenantId === state.homeTenantId;
     if (!state.quoteItems) {
-      if (tenantId === state.homeTenantId) {
+      const savedCat = getCustomQuoteCatalog();
+      if (isHoldingFounderQuote) {
         state.quoteItems = [
           {
             concepto: 'Suscripción Kinetio Core — Plan Pro (Mensual)',
@@ -5908,6 +5941,8 @@
             precioPen: 0
           }
         ];
+      } else if (savedCat.length > 0) {
+        state.quoteItems = [{ ...savedCat[0], cantidad: 1 }];
       } else {
         state.quoteItems = [
           {
@@ -5987,7 +6022,7 @@
             <div class="panel-header">
               <h2>2. Ítems de la Propuesta Económica</h2>
               <div class="toolbar">
-                ${(state.activeTenantId === state.homeTenantId && getRolePerms().canEdit) ? `
+                ${(state.isSuperAdmin && state.activeTenantId === state.homeTenantId && getRolePerms().canEdit) ? `
                   <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('start')">+ Plan Start (S/ 79)</button>
                   <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('pro')">+ Plan Pro (S/ 139)</button>
                   <button type="button" class="btn-secondary btn-sm" onclick="addQuotePreset('business')">+ Business (S/ 299)</button>
@@ -6571,7 +6606,7 @@
             <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
               <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
               <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
-                <strong>Versión Activa:</strong> Kinetio Core v1.3.0 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
+                <strong>Versión Activa:</strong> Kinetio Core v1.3.1 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
                 <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
               </div>
               <div>
@@ -6655,7 +6690,7 @@
         userRole: getEffectiveRole(),
         tenantName: state.tenant?.nombre_empresa || 'Mi Empresa'
       });
-      out.textContent = answer;
+      out.innerHTML = formatAiMarkdown(answer);
       out.classList.remove('hidden');
     } catch (err) {
       showToast('Error al consultar soporte IA: ' + err.message, 'error');
@@ -6868,6 +6903,19 @@
     await supabase.auth.signOut();
     showAuth();
   };
+
+  function formatAiMarkdown(text) {
+    let safe = escapeHtml(text || '');
+    // Headings ### / ## -> bold line
+    safe = safe.replace(/^#{1,3}\s+(.+)$/gm, '<strong>$1</strong>');
+    // Bold **texto**
+    safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    // Italic *texto* (avoiding bullet asterisks at line start)
+    safe = safe.replace(/(^|[^\w*])\*([^*\n]+)\*(?=[^\w*]|$)/g, '$1<em>$2</em>');
+    // Bullet lines starting with * or -
+    safe = safe.replace(/^\s*[\*\-]\s+/gm, '• ');
+    return safe;
+  }
 
   function escapeHtml(str) {
     return String(str || '')
