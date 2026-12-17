@@ -878,7 +878,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio (v1.2.0)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
+    setTopbar('Torre de Control — Kinetio Studio (v1.3.0)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -906,7 +906,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">v1.2.0</div>
+          <div class="kpi-value" style="color:var(--success);">v1.3.0</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
@@ -5487,12 +5487,400 @@
   };
 
   // =========================================================================
-  // MÓDULO ERP: GENERADOR DE PRESENTACIÓN + PROPUESTA EJECUTIVA PDF
+  // HITO 9 (v1.3.0): 10 MODELOS DE PROPUESTA COMERCIAL + KIT DE MARCA EN PDF
   // =========================================================================
+  const PROPOSAL_TEMPLATES = [
+    {
+      id: 'dosier_corporativo',
+      name: '01 · Dosier Ejecutivo Completo',
+      docTitle: 'PRESENTACIÓN Y PROPUESTA COMERCIAL',
+      summary: 'Incluye Quiénes Somos, Metodología de Trabajo, Propuesta Económica, Condiciones y Firma.',
+      showIntro: true,
+      introTag: '01 · PROPUESTA DE VALOR',
+      introTitle: 'Acompañamos el crecimiento de tu operación con resultados medibles',
+      introLead: 'Presentamos una solución diseñada a la medida de tus objetivos comerciales y operativos, combinando agilidad en la implementación, acompañamiento cercano y transparencia total en la inversión.',
+      cards: [
+        { title: 'Enfoque Práctico', desc: 'Implementación rápida orientada a generar impacto real desde la primera semana.' },
+        { title: 'Escalabilidad Modular', desc: 'Crece a tu ritmo sumando capacidades sin migraciones traumáticas.' },
+        { title: 'Soporte Cercano', desc: 'Acompañamiento técnico y comercial continuo con tiempos de respuesta claros.' }
+      ],
+      stepsTag: '02 · METODOLOGÍA DE IMPLEMENTACIÓN',
+      stepsTitle: 'Cuatro pasos simples para ponerlo en marcha',
+      steps: [
+        { title: 'Diagnóstico y Alineamiento', desc: 'Validamos alcance, metas y responsables del proyecto.' },
+        { title: 'Configuración a Medida', desc: 'Preparamos el entorno y personalizamos cada entregable.' },
+        { title: 'Capacitación Rápida', desc: 'Entrenamiento práctico para adopción inmediata del equipo.' },
+        { title: 'Seguimiento y Mejora', desc: 'Monitoreo de resultados y optimización continua.' }
+      ],
+      clauses: `• Validez de la Propuesta: Los precios y condiciones se mantienen vigentes durante el plazo indicado en cabecera.
+• Forma de Pago: Transferencia bancaria, Yape/Plin empresarial o medio acordado dentro de los primeros 5 días calendario.
+• Confidencialidad: Toda la información intercambiada entre ambas partes es estrictamente confidencial.
+• Aceptación: La aprobación de esta propuesta por correo o firma da inicio inmediato al cronograma acordado.`
+    },
+    {
+      id: 'cotizacion_express',
+      name: '02 · Cotización Express (1 Página)',
+      docTitle: 'COTIZACIÓN COMERCIAL',
+      summary: 'Formato directo de 1 página, ágil y limpio para envíos rápidos por WhatsApp o correo.',
+      showIntro: false,
+      clauses: `• Validez: Según plazo indicado en cabecera.
+• Entrega / Inicio: Inmediato tras confirmación de pago u orden de servicio.
+• Condición de Pago: Contado o según acuerdo comercial vigente.`
+    },
+    {
+      id: 'servicios_b2b',
+      name: '03 · Servicios B2B / Consultoría',
+      docTitle: 'PROPUESTA DE SERVICIOS Y CONSULTORÍA B2B',
+      summary: 'Estructura consultiva con diagnóstico, fases de ejecución, entregables y acuerdo de servicio.',
+      showIntro: true,
+      introTag: '01 · DIAGNÓSTICO Y OBJETIVO',
+      introTitle: 'Solución consultiva orientada a eficiencia y retorno de inversión',
+      introLead: 'Nuestro equipo especializado trabajará junto a tu organización para estructurar procesos, eliminar cuellos de botella y asegurar resultados verificables en cada hito.',
+      cards: [
+        { title: 'Diagnóstico Preciso', desc: 'Levantamiento inicial de brechas, indicadores y prioridades.' },
+        { title: 'Entregables Claros', desc: 'Cada fase cierra con documentación y validación conjunta.' },
+        { title: 'Transferencia de Conocimiento', desc: 'Tu equipo queda capacitado para operar con autonomía.' }
+      ],
+      stepsTag: '02 · FASES DE EJECUCIÓN',
+      stepsTitle: 'Plan de trabajo estructurado por hitos',
+      steps: [
+        { title: 'Fase 1: Levantamiento', desc: 'Auditoría de situación actual y definición de KPIs.' },
+        { title: 'Fase 2: Diseño de Solución', desc: 'Arquitectura de procesos y plan de acción detallado.' },
+        { title: 'Fase 3: Despliegue', desc: 'Puesta en marcha supervisada junto a tu equipo.' },
+        { title: 'Fase 4: Cierre y KPIs', desc: 'Evaluación de impacto y recomendaciones de continuidad.' }
+      ],
+      clauses: `• Cronograma: Las fechas de entrega se computan desde la aprobación de la propuesta y entrega de insumos iniciales.
+• Forma de Pago: 50% al inicio del servicio y 50% contra conformidad de entrega final (o facturación mensual según alcance).
+• Propiedad Intelectual: Todos los entregables desarrollados pertenecen al cliente una vez cancelado el servicio.`
+    },
+    {
+      id: 'suscripcion_saas',
+      name: '04 · Propuesta SaaS / Software Mensual',
+      docTitle: 'PROPUESTA DE SUSCRIPCIÓN DE SOFTWARE (SAAS)',
+      summary: 'Enfocado en planes recurrentes, onboarding guiado, propiedad de datos y SLA cloud.',
+      showIntro: true,
+      introTag: '01 · PLATAFORMA EN LA NUBE',
+      introTitle: 'Tecnología ágil con adopción rápida y cobro transparente',
+      introLead: 'Ponemos a disposición de tu empresa una plataforma cloud lista para operar desde PC y móvil, sin instalaciones complejas ni costos ocultos por mantenimiento de servidores.',
+      cards: [
+        { title: 'Adopción < 15 Minutos', desc: 'Interfaz intuitiva diseñada para el uso diario real del equipo.' },
+        { title: 'Actualizaciones Incluidas', desc: 'Mejoras continuas y respaldo seguro en la nube sin costo extra.' },
+        { title: 'Propiedad 100% de Datos', desc: 'Tu información es tuya y exportable en formato estándar cuando desees.' }
+      ],
+      stepsTag: '02 · PUESTA EN MARCHA',
+      stepsTitle: 'Activación rápida en 4 pasos',
+      steps: [
+        { title: 'Creación de Entorno', desc: 'Habilitación de accesos, roles y marca propia.' },
+        { title: 'Carga de Datos', desc: 'Importación ordenada de tu cartera o catálogo actual.' },
+        { title: 'Onboarding Guiado', desc: 'Sesión práctica para administradores y usuarios.' },
+        { title: 'Soporte Continuo', desc: 'Acompañamiento técnico y revisiones periódicas.' }
+      ],
+      clauses: `• Implementación (Setup): Según detalle económico de la tabla superior.
+• Modalidad de Pago: Suscripción recurrente prepagada dentro de los primeros 5 días calendario de cada ciclo.
+• Revisión Anual: Las tarifas se mantienen fijas durante el periodo contratado; cualquier ajuste futuro se notifica con 30 días de anticipación.
+• Disponibilidad Cloud: Servicio alojado en infraestructura cloud Tier-1; los datos pertenecen al 100% al cliente.`
+    },
+    {
+      id: 'comercio_mayorista',
+      name: '05 · Proforma Comercial / Mayorista',
+      docTitle: 'PROFORMA COMERCIAL Y PEDIDO MAYORISTA',
+      summary: 'Ideal para ventas de productos, lotes, stock, condiciones de despacho y garantía.',
+      showIntro: true,
+      introTag: '01 · CONDICIONES DE SUMINISTRO',
+      introTitle: 'Abastecimiento confiable con precios competitivos por volumen',
+      introLead: 'Detallamos la proforma de productos solicitados con stock verificado y alternativas de despacho ágil para garantizar la continuidad de tu punto de venta.',
+      cards: [
+        { title: 'Stock Verificado', desc: 'Disponibilidad confirmada al momento de la emisión.' },
+        { title: 'Despacho Coordinado', desc: 'Envíos a domicilio, recojo en almacén o agencia a provincia.' },
+        { title: 'Garantía Comercial', desc: 'Respaldo directo ante cualquier falla de fábrica o empaque.' }
+      ],
+      stepsTag: '',
+      stepsTitle: '',
+      steps: [],
+      clauses: `• Reserva de Stock: El stock se separa únicamente con la confirmación del abono o adelanto acordado.
+• Despacho y Flete: Coordinado dentro de las 24–48 horas hábiles posteriores a la confirmación del pago.
+• Comprobante: Emisión de Boleta o Factura Electrónica según datos fiscales del cliente.`
+    },
+    {
+      id: 'telecom_isp',
+      name: '06 · Propuesta Telecom / ISP / Conectividad',
+      docTitle: 'PROPUESTA TÉCNICO-COMERCIAL DE CONECTIVIDAD / VAS',
+      summary: 'Orientada a ISPs, enlaces dedicados, servicios VAS/OTT, factibilidad, instalación y SLA.',
+      showIntro: true,
+      introTag: '01 · SOLUCIÓN DE CONECTIVIDAD Y SERVICIOS',
+      introTitle: 'Infraestructura estable, soporte SLA y continuidad operativa',
+      introLead: 'Presentamos nuestra oferta técnico-comercial diseñada para asegurar alta disponibilidad, baja latencia y acompañamiento técnico especializado para tu red o sede.',
+      cards: [
+        { title: 'Alta Disponibilidad (SLA)', desc: 'Monitoreo proactivo y canales de escalamiento técnico directo.' },
+        { title: 'Instalación Certificada', desc: 'Pruebas de rendimiento y entrega con acta de conformidad.' },
+        { title: 'Escalabilidad de Ancho/VAS', desc: 'Ampliación ágil de capacidad o servicios de valor agregado.' }
+      ],
+      stepsTag: '02 · DESPLIEGUE TÉCNICO',
+      stepsTitle: 'Ruta de activación del servicio',
+      steps: [
+        { title: 'Validación de Factibilidad', desc: 'Confirmación técnica de cobertura y requerimientos.' },
+        { title: 'Instalación / Aprovisionamiento', desc: 'Configuración en sitio o remota por personal técnico.' },
+        { title: 'Pruebas de Aceptación', desc: 'Verificación de estabilidad, velocidad y accesos.' },
+        { title: 'Operación y Soporte', desc: 'Inicio de facturación y soporte técnico continuo.' }
+      ],
+      clauses: `• Factibilidad Técnica: Sujeta a verificación final en campo o nodo al momento de la orden de servicio.
+• Plazo de Instalación: Coordinado según cronograma técnico tras aprobación de la propuesta.
+• Soporte Técnico: Atención de incidencias conforme al nivel de SLA contratado.`
+    },
+    {
+      id: 'agencia_marketing',
+      name: '07 · Agencia Digital / Marketing & Contenido',
+      docTitle: 'PROPUESTA DE ESTRATEGIA DIGITAL Y MARKETING',
+      summary: 'Estructura para retainers mensuales, pauta, contenido, métricas y entregables creativos.',
+      showIntro: true,
+      introTag: '01 · ESTRATEGIA DE CRECIMIENTO',
+      introTitle: 'Impulsamos tu visibilidad, generación de leads y posicionamiento de marca',
+      introLead: 'Diseñamos un plan integral de contenidos, pauta y optimización enfocado en atraer clientes calificados y medir el retorno real de cada campaña.',
+      cards: [
+        { title: 'Contenido que Convierte', desc: 'Piezas alineadas a tu identidad visual y propuesta de valor.' },
+        { title: 'Optimización Continua', desc: 'Ajustes semanales basados en métricas de costo por lead.' },
+        { title: 'Reporte Transparente', desc: 'Informe mensual claro de resultados y próximos pasos.' }
+      ],
+      stepsTag: '',
+      stepsTitle: '',
+      steps: [],
+      clauses: `• Inversión en Pauta: El presupuesto publicitario en plataformas (Meta/Google/TikTok) se abona directamente a cada plataforma salvo acuerdo distinto.
+• Aprobación de Contenido: Las parrillas y piezas se aprueban previamente antes de su publicación.
+• Periodicidad: Servicio mensual renovable con reporte ejecutivo al cierre de cada ciclo.`
+    },
+    {
+      id: 'eventos_catering',
+      name: '08 · Gastronomía / Eventos & Catering',
+      docTitle: 'PROPUESTA DE SERVICIO DE CATERING Y EVENTOS',
+      summary: 'Pensada para restaurantes, catering corporativo, reservas, logística y número de asistentes.',
+      showIntro: true,
+      introTag: '01 · EXPERIENCIA GASTRONÓMICA',
+      introTitle: 'Atención impecable, insumos frescos y puntualidad garantizada',
+      introLead: 'Preparamos una propuesta diseñada para que tus invitados disfruten de una experiencia memorable, con logística coordinada de principio a fin.',
+      cards: [
+        { title: 'Insumos Seleccionados', desc: 'Preparación fresca y presentación cuidada para cada asistente.' },
+        { title: 'Puntualidad y Montaje', desc: 'Coordinación previa de horarios, menaje y entrega.' },
+        { title: 'Flexibilidad de Menú', desc: 'Adaptación a preferencias dietéticas confirmadas con anticipación.' }
+      ],
+      stepsTag: '',
+      stepsTitle: '',
+      steps: [],
+      clauses: `• Reserva de Fecha: Se confirma con el 50% de adelanto al menos 72 horas antes del evento.
+• Saldo Final: Cancelación del 50% restante el día del evento o según acuerdo corporativo.
+• Cambios de Asistentes: Ajustes en cantidad de personas hasta 48 horas antes de la fecha pactada.`
+    },
+    {
+      id: 'proyecto_llave_mano',
+      name: '09 · Proyecto Llave en Mano / Implementación',
+      docTitle: 'PROPUESTA DE PROYECTO LLAVE EN MANO',
+      summary: 'Para obras, instalaciones, desarrollos o implementaciones con pagos por hitos (50/30/20).',
+      showIntro: true,
+      introTag: '01 · ALCANCE LLAVE EN MANO',
+      introTitle: 'Ejecución integral con control de hitos, calidad y garantía',
+      introLead: 'Asumimos la gestión completa del proyecto desde la planificación hasta la entrega operativa, asegurando cumplimiento de plazos y estándares acordados.',
+      cards: [
+        { title: 'Un Solo Responsable', desc: 'Coordinación centralizada de recursos, avances y entregas.' },
+        { title: 'Control por Hitos', desc: 'Validación formal en cada etapa clave del proyecto.' },
+        { title: 'Garantía Post-Entrega', desc: 'Respaldo técnico tras la puesta en producción.' }
+      ],
+      stepsTag: '02 · HITOS DE ENTREGA',
+      stepsTitle: 'Esquema de ejecución y conformidad',
+      steps: [
+        { title: 'Hito 1: Kick-off y Plan', desc: 'Aprobación de diseño/alcance y adelanto inicial (50%).' },
+        { title: 'Hito 2: Avance Intermedio', desc: 'Entrega parcial verificable y segundo pago (30%).' },
+        { title: 'Hito 3: Entrega Final', desc: 'Pruebas, capacitación y acta de conformidad (20%).' },
+        { title: 'Hito 4: Garantía', desc: 'Acompañamiento post-entrega para estabilización.' }
+      ],
+      clauses: `• Forma de Pago por Hitos: 50% al inicio, 30% al avance intermedio y 20% contra entrega final.
+• Cambios de Alcance: Cualquier requerimiento adicional fuera del detalle cotizado será presupuestado aparte previa aprobación.
+• Garantía: Cobertura de soporte correctivo sobre lo entregado según plazo acordado.`
+    },
+    {
+      id: 'renovacion_upgrade',
+      name: '10 · Renovación / Upgrade de Cuenta',
+      docTitle: 'PROPUESTA DE RENOVACIÓN Y UPGRADE PREFERENCIAL',
+      summary: 'Especial para clientes activos que renuevan contrato o escalan a un plan superior.',
+      showIntro: true,
+      introTag: '01 · EVOLUCIÓN DE NUESTRA ALIANZA',
+      introTitle: 'Beneficios preferenciales por continuidad y ampliación de capacidades',
+      introLead: 'Agradecemos la confianza depositada en nuestro equipo. Presentamos las condiciones preferenciales para renovar tu servicio y desbloquear nuevas capacidades que impulsen tu siguiente etapa.',
+      cards: [
+        { title: 'Tarifa Preferencial', desc: 'Condiciones especiales por fidelidad y continuidad.' },
+        { title: 'Cero Interrupciones', desc: 'Transición inmediata conservando el 100% de tu historial.' },
+        { title: 'Nuevas Capacidades', desc: 'Acceso prioritario a funciones y soporte ampliado.' }
+      ],
+      stepsTag: '',
+      stepsTitle: '',
+      steps: [],
+      clauses: `• Vigencia del Upgrade: Activación inmediata al confirmar esta propuesta sin pérdida de datos ni tiempos muertos.
+• Condiciones Preferenciales: Válidas para renovaciones confirmadas antes de la fecha de vencimiento del ciclo actual.
+• Facturación: Mantiene el mismo calendario de pago acordado previamente.`
+    }
+  ];
+
+  function getTenantBrandKit(tenantId) {
+    const isFounder = tenantId === state.homeTenantId;
+    const defaults = {
+      nombreMarca: state.tenant?.nombre_empresa || 'Kinetio Studio',
+      eslogan: isFounder ? 'BY KINETIO STUDIO' : 'SOLUCIONES COMERCIALES A MEDIDA',
+      colorPrimario: '#6B1FB1',
+      colorSecundario: '#0F172A',
+      rucEmisor: '',
+      pieContacto: isFounder
+        ? 'Kinetio Studio · San Miguel, Lima, Perú · kinetiostudio.com · contacto@kinetiostudio.com · WhatsApp: +51 942 135 455'
+        : `${state.tenant?.nombre_empresa || 'Mi Empresa'} · Lima, Perú`,
+      firmaNombre: state.profile?.nombre_completo || 'Dirección Comercial',
+      firmaCargo: 'Dirección Comercial',
+      logoDataUrl: ''
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(`kinetio_brand_kit_${tenantId}`) || 'null');
+      return saved ? { ...defaults, ...saved } : defaults;
+    } catch {
+      return defaults;
+    }
+  }
+
+  function saveTenantBrandKit(tenantId, kit) {
+    try {
+      localStorage.setItem(`kinetio_brand_kit_${tenantId}`, JSON.stringify(kit));
+    } catch {}
+  }
+
+  window.openBrandKitModal = function () {
+    const kit = getTenantBrandKit(state.activeTenantId);
+    const body = `
+      <form id="formBrandKit" class="form-grid">
+        <p style="font-size:12.5px; color:var(--text-secondary);">
+          Personaliza el logo, colores y pie de página de tus propuestas PDF. Todas las plantillas (Modelos 01 al 10) aplicarán automáticamente tu identidad visual.
+        </p>
+
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Nombre de Marca en PDF *</label>
+            <input type="text" id="bkNombre" value="${escapeHtml(kit.nombreMarca)}" required />
+          </div>
+          <div class="field-group">
+            <label>Eslogan / Subtítulo Corporativo</label>
+            <input type="text" id="bkEslogan" value="${escapeHtml(kit.eslogan)}" placeholder="Ej. Soluciones B2B a Medida" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Color Primario de Marca</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="color" id="bkColor1" value="${escapeHtml(kit.colorPrimario || '#6B1FB1')}" style="width:48px; height:38px; padding:2px; cursor:pointer;" />
+              <input type="text" id="bkColor1Hex" value="${escapeHtml(kit.colorPrimario || '#6B1FB1')}" oninput="document.getElementById('bkColor1').value=this.value" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label>Color Secundario / Títulos</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="color" id="bkColor2" value="${escapeHtml(kit.colorSecundario || '#0F172A')}" style="width:48px; height:38px; padding:2px; cursor:pointer;" />
+              <input type="text" id="bkColor2Hex" value="${escapeHtml(kit.colorSecundario || '#0F172A')}" oninput="document.getElementById('bkColor2').value=this.value" />
+            </div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Logo de la Empresa (PNG / JPG / SVG)</label>
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px; border:1px dashed var(--border-color); border-radius:8px; background:var(--bg-subtle);">
+            <div id="bkLogoPreviewWrap" style="width:52px; height:52px; border-radius:8px; background:#fff; border:1px solid var(--border-color); display:flex; align-items:center; justify-content:center; overflow:hidden;">
+              ${kit.logoDataUrl ? `<img src="${kit.logoDataUrl}" style="max-width:100%; max-height:100%; object-fit:contain;" />` : `<span style="font-size:20px; font-weight:800; color:${escapeHtml(kit.colorPrimario)};">${escapeHtml((kit.nombreMarca || 'K').charAt(0).toUpperCase())}</span>`}
+            </div>
+            <input type="file" id="bkLogoFile" accept="image/*" class="hidden" onchange="handleBrandKitLogoSelect(event)" />
+            <input type="hidden" id="bkLogoDataUrl" value="${escapeHtml(kit.logoDataUrl || '')}" />
+            <div class="toolbar">
+              <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('bkLogoFile').click()">🖼️ Subir Logo</button>
+              <button type="button" class="btn-danger btn-sm" onclick="clearBrandKitLogo()">Quitar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>Firma: Nombre del Ejecutivo</label>
+            <input type="text" id="bkFirmaNombre" value="${escapeHtml(kit.firmaNombre)}" />
+          </div>
+          <div class="field-group">
+            <label>Firma: Cargo / Puesto</label>
+            <input type="text" id="bkFirmaCargo" value="${escapeHtml(kit.firmaCargo)}" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field-group">
+            <label>RUC Emisor (Opcional)</label>
+            <input type="text" id="bkRuc" value="${escapeHtml(kit.rucEmisor || '')}" placeholder="Ej. 20601234567" />
+          </div>
+          <div class="field-group">
+            <label>Datos de Contacto en Pie de Página</label>
+            <input type="text" id="bkPie" value="${escapeHtml(kit.pieContacto)}" placeholder="Dirección · Web · Correo · WhatsApp" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal()">Cancelar</button>
+          <button type="submit" class="btn-primary">💾 Guardar Kit de Marca</button>
+        </div>
+      </form>
+    `;
+
+    openModal('🎨 Kit de Marca para Propuestas PDF', body);
+
+    document.getElementById('bkColor1')?.addEventListener('input', (e) => {
+      const hex = document.getElementById('bkColor1Hex');
+      if (hex) hex.value = e.target.value;
+    });
+    document.getElementById('bkColor2')?.addEventListener('input', (e) => {
+      const hex = document.getElementById('bkColor2Hex');
+      if (hex) hex.value = e.target.value;
+    });
+
+    document.getElementById('formBrandKit').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      saveTenantBrandKit(state.activeTenantId, {
+        nombreMarca: document.getElementById('bkNombre').value.trim(),
+        eslogan: document.getElementById('bkEslogan').value.trim(),
+        colorPrimario: document.getElementById('bkColor1').value || '#6B1FB1',
+        colorSecundario: document.getElementById('bkColor2').value || '#0F172A',
+        rucEmisor: document.getElementById('bkRuc').value.trim(),
+        pieContacto: document.getElementById('bkPie').value.trim(),
+        firmaNombre: document.getElementById('bkFirmaNombre').value.trim(),
+        firmaCargo: document.getElementById('bkFirmaCargo').value.trim(),
+        logoDataUrl: document.getElementById('bkLogoDataUrl').value || ''
+      });
+      closeModal();
+      showToast('Kit de Marca guardado para tus propuestas PDF', 'success');
+      if (state.activeRoute === 'cotizador') {
+        await renderOperativoCotizador();
+      }
+    });
+  };
+
+  window.handleBrandKitLogoSelect = function (e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    compressImageDataUrl(file, (dataUrl) => {
+      const hiddenInp = document.getElementById('bkLogoDataUrl');
+      const wrap = document.getElementById('bkLogoPreviewWrap');
+      if (hiddenInp) hiddenInp.value = dataUrl;
+      if (wrap) wrap.innerHTML = `<img src="${dataUrl}" style="max-width:100%; max-height:100%; object-fit:contain;" />`;
+    });
+  };
+
+  window.clearBrandKitLogo = function () {
+    const hiddenInp = document.getElementById('bkLogoDataUrl');
+    const wrap = document.getElementById('bkLogoPreviewWrap');
+    if (hiddenInp) hiddenInp.value = '';
+    if (wrap) wrap.innerHTML = `<span style="font-size:18px; color:var(--text-muted);">Sin logo</span>`;
+  };
+
   async function renderOperativoCotizador(prefillCompanyId = null) {
     setTopbar(
-      'Propuestas Ejecutivas & Cotizador PDF',
-      'Genera presentaciones corporativas con propuesta económica en Soles o Dólares y cálculo automático de IGV'
+      'Propuestas Ejecutivas & Cotizador PDF (10 Modelos)',
+      'Elige entre 10 plantillas multi-rubro con tu Kit de Marca (logo y colores), Soles/Dólares e IGV 18%'
     );
 
     const tenantId = state.activeTenantId;
@@ -5502,29 +5890,37 @@
     }
 
     const selectedComp = prefillCompanyId ? state.companies.find(c => c.id === prefillCompanyId) : (state.companies[0] || null);
+    const brandKit = getTenantBrandKit(tenantId);
 
     if (!state.quoteItems) {
-      state.quoteItems = [
-        {
-          concepto: 'Suscripción Kinetio Core — Plan Pro (Mensual)',
-          descripcion: 'Hasta 10 usuarios · Contactos ilimitados · 4 Agentes ARM IA ilimitados · Calendario Equipo · 25 GB Storage',
-          cantidad: 1,
-          precioPen: 139
-        },
-        {
-          concepto: 'Implementación y Onboarding Guiado',
-          descripcion: 'Configuración de rubro, carga inicial y capacitación rápida de 15 minutos',
-          cantidad: 1,
-          precioPen: 0
-        }
-      ];
+      if (tenantId === state.homeTenantId) {
+        state.quoteItems = [
+          {
+            concepto: 'Suscripción Kinetio Core — Plan Pro (Mensual)',
+            descripcion: 'Hasta 10 usuarios · Contactos ilimitados · Agentes IA ilimitados · Calendario Equipo · 25 GB Storage',
+            cantidad: 1,
+            precioPen: 139
+          },
+          {
+            concepto: 'Implementación y Onboarding Guiado',
+            descripcion: 'Configuración de rubro, carga inicial y capacitación rápida de 15 minutos',
+            cantidad: 1,
+            precioPen: 0
+          }
+        ];
+      } else {
+        state.quoteItems = [
+          {
+            concepto: 'Servicio / Producto Principal',
+            descripcion: 'Descripción del alcance, características o entregable principal',
+            cantidad: 1,
+            precioPen: 250
+          }
+        ];
+      }
     }
 
-    const defaultClauses = `• Implementación (Setup): Bonificada al 100% (S/ 0) en modalidad autogestionada con Onboarding Guiado.
-• Modalidad de Pago: Suscripción recurrente prepagada dentro de los primeros 5 días calendario de cada ciclo (transferencia bancaria, Yape/Plin empresarial o tarjeta).
-• Revisión Anual de Tarifas: Los precios pactados se mantienen fijos durante el periodo anual contratado. Al cumplirse cada aniversario, Kinetio Studio evaluará criterios operativos de la empresa cliente (usuarios activos, volumen de datos y actualización tecnológica) para validar la renovación o ajuste tarifario, notificando con 30 días de anticipación.
-• Infraestructura Cloud y Limitación de Responsabilidad: Kinetio Core opera como Software como Servicio (SaaS) alojado sobre infraestructura cloud distribuida de clase mundial (proveedores Tier-1). Kinetio Studio gestiona el monitoreo continuo de la plataforma; sin embargo, no asume responsabilidad legal ni financiera por interrupciones, latencias o caídas originadas por fallas globales en dichos proveedores de nube, redes de telecomunicaciones, servicios de terceros o eventos de fuerza mayor.
-• Propiedad de Datos: La base de datos pertenece al 100% al cliente, quien podrá exportar su información en formato estándar (CSV/Excel) en cualquier momento.`;
+    const initialTpl = PROPOSAL_TEMPLATES[0];
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
@@ -5532,7 +5928,11 @@
         <div>
           <div class="panel-card">
             <div class="panel-header">
-              <h2>1. Datos del Cliente y Formato de Documento</h2>
+              <h2>1. Datos del Cliente y Modelo de Propuesta (10 Plantillas)</h2>
+              <button type="button" class="btn-secondary btn-sm" onclick="openBrandKitModal()">
+                <span class="color-dot-indicator" style="background:${escapeHtml(brandKit.colorPrimario)};"></span>
+                <span>🎨 Kit de Marca PDF</span>
+              </button>
             </div>
             <div class="panel-body form-grid">
               <div class="form-row-2">
@@ -5544,12 +5944,15 @@
                   </select>
                 </div>
                 <div class="field-group">
-                  <label>Formato del Documento</label>
-                  <select id="qtDocType">
-                    <option value="dosier">📑 Dosier Ejecutivo (Presentación + Planes + Propuesta)</option>
-                    <option value="cotizacion">📄 Cotización Comercial Directa (1 Página)</option>
+                  <label>Modelo de Propuesta (1 al 10)</label>
+                  <select id="qtDocType" onchange="onProposalTemplateChange(this.value)">
+                    ${PROPOSAL_TEMPLATES.map(tpl => `<option value="${tpl.id}">${tpl.name}</option>`).join('')}
                   </select>
                 </div>
+              </div>
+
+              <div id="qtTemplateSummaryBox" style="background:var(--bg-subtle); border-left:3px solid ${escapeHtml(brandKit.colorPrimario)}; padding:8px 12px; border-radius:6px; font-size:12px; color:var(--text-secondary);">
+                <strong>Plantilla activa:</strong> ${escapeHtml(initialTpl.summary)} · <strong>Marca:</strong> ${escapeHtml(brandKit.nombreMarca)}
               </div>
 
               <div class="form-row-2">
@@ -5600,10 +6003,10 @@
 
           <div class="panel-card">
             <div class="panel-header">
-              <h2>3. Alcances, Condiciones y Revisión Anual</h2>
+              <h2>3. Alcances, Condiciones y Cláusulas del Modelo</h2>
             </div>
             <div class="panel-body">
-              <textarea id="qtClauses" rows="5">${defaultClauses}</textarea>
+              <textarea id="qtClauses" rows="5">${escapeHtml(initialTpl.clauses)}</textarea>
             </div>
           </div>
         </div>
@@ -5611,7 +6014,7 @@
         <div>
           <div class="panel-card" style="position:sticky; top:92px;">
             <div class="panel-header">
-              <h2>Moneda, Impuestos y Resumen</h2>
+              <h2>Moneda, Impuestos y Emisión PDF</h2>
             </div>
             <div class="panel-body form-grid">
               <div class="form-row-2">
@@ -5640,7 +6043,7 @@
               <div id="quoteTotalsBox" style="background:var(--bg-subtle); border-radius:10px; padding:16px; margin-top:6px; display:flex; flex-direction:column; gap:8px; font-size:14px;"></div>
 
               <button type="button" class="btn-primary btn-full" style="margin-top:8px; padding:14px;" onclick="generateExecutiveProposalPDF()">
-                🖨️ Generar Presentación + Propuesta PDF
+                🖨️ Generar Propuesta PDF con mi Marca
               </button>
             </div>
           </div>
@@ -5652,6 +6055,19 @@
     recalcQuoteSummary();
   }
 
+  window.onProposalTemplateChange = function (tplId) {
+    const tpl = PROPOSAL_TEMPLATES.find(x => x.id === tplId) || PROPOSAL_TEMPLATES[0];
+    const kit = getTenantBrandKit(state.activeTenantId);
+    const sumBox = document.getElementById('qtTemplateSummaryBox');
+    const clBox = document.getElementById('qtClauses');
+    if (sumBox) {
+      sumBox.innerHTML = `<strong>Plantilla activa:</strong> ${escapeHtml(tpl.summary)} · <strong>Marca:</strong> ${escapeHtml(kit.nombreMarca)}`;
+    }
+    if (clBox && tpl.clauses) {
+      clBox.value = tpl.clauses;
+    }
+  };
+
   window.onQuoteClientChange = function (companyId) {
     const c = state.companies.find(x => x.id === companyId);
     document.getElementById('qtClientName').value = c ? (c.razon_social || c.nombre_fantasia) : '';
@@ -5662,13 +6078,13 @@
     const presets = {
       start: {
         concepto: 'Suscripción Kinetio Core — Plan Start (Mensual)',
-        descripcion: 'Hasta 3 usuarios · 1,000 contactos · Pipeline Kanban · Calendario Equipo · Agente 1 IA (50 capturas/mes)',
+        descripcion: 'Hasta 3 usuarios · 1,000 contactos · Pipeline Kanban · Calendario Equipo · Agente IA (50 capturas/mes)',
         cantidad: 1,
         precioPen: 79
       },
       pro: {
         concepto: 'Suscripción Kinetio Core — Plan Pro (Mensual)',
-        descripcion: 'Hasta 10 usuarios · Contactos ilimitados · 4 Agentes ARM IA ilimitados · 1 Módulo ERP incluido',
+        descripcion: 'Hasta 10 usuarios · Contactos ilimitados · Agentes IA ilimitados · 1 Módulo ERP incluido',
         cantidad: 1,
         precioPen: 139
       },
@@ -5685,7 +6101,6 @@
       recalcQuoteSummary();
     }
   };
-
 
   function getCustomQuoteCatalog() {
     try {
@@ -5754,7 +6169,7 @@
 
   window.addQuoteBlankItem = function () {
     state.quoteItems.push({
-      concepto: 'Servicio / Módulo Adicional',
+      concepto: 'Servicio / Producto Adicional',
       descripcion: 'Detalle del alcance o entregable',
       cantidad: 1,
       precioPen: 100
@@ -5783,28 +6198,29 @@
     const listBox = document.getElementById('quoteItemsList');
     if (!listBox) return;
     if (!state.quoteItems.length) {
-      listBox.innerHTML = `<div class="empty-box"><p>Agrega al menos un plan o servicio arriba.</p></div>`;
+      listBox.innerHTML = `<div class="empty-box"><p>Agrega al menos un servicio o producto arriba.</p></div>`;
       return;
     }
 
+    const canEdit = getRolePerms().canEdit;
     listBox.innerHTML = state.quoteItems.map((it, idx) => `
       <div style="border:1px solid var(--border-color); border-radius:10px; padding:14px; background:var(--bg-page);">
         <div style="display:flex; justify-content:space-between; gap:10px; margin-bottom:8px;">
-          <input type="text" value="${escapeHtml(it.concepto)}" placeholder="Concepto o Plan" oninput="updateQuoteItemField(${idx}, 'concepto', this.value)" style="font-weight:600;" />
-          <button type="button" class="btn-secondary btn-sm" title="Guardar en mi catálogo" onclick="saveCurrentItemToCatalog(${idx})">💾 Catálogo</button>
-          <button type="button" class="btn-danger btn-sm" onclick="removeQuoteItem(${idx})">×</button>
+          <input type="text" value="${escapeHtml(it.concepto)}" placeholder="Concepto o Servicio" ${!canEdit ? 'disabled' : ''} oninput="updateQuoteItemField(${idx}, 'concepto', this.value)" style="font-weight:600;" />
+          ${canEdit ? `<button type="button" class="btn-secondary btn-sm" title="Guardar en mi catálogo" onclick="saveCurrentItemToCatalog(${idx})">💾 Catálogo</button>` : ''}
+          ${canEdit ? `<button type="button" class="btn-danger btn-sm" onclick="removeQuoteItem(${idx})">×</button>` : ''}
         </div>
         <div style="margin-bottom:8px;">
-          <input type="text" value="${escapeHtml(it.descripcion)}" placeholder="Descripción breve de lo que incluye" oninput="updateQuoteItemField(${idx}, 'descripcion', this.value)" style="font-size:12px;" />
+          <input type="text" value="${escapeHtml(it.descripcion)}" placeholder="Descripción breve de lo que incluye" ${!canEdit ? 'disabled' : ''} oninput="updateQuoteItemField(${idx}, 'descripcion', this.value)" style="font-size:12px;" />
         </div>
         <div class="form-row-2">
           <div class="field-group">
             <label style="font-size:11px;">Cantidad</label>
-            <input type="number" min="1" value="${it.cantidad}" oninput="updateQuoteItemField(${idx}, 'cantidad', this.value)" />
+            <input type="number" min="1" value="${it.cantidad}" ${!canEdit ? 'disabled' : ''} oninput="updateQuoteItemField(${idx}, 'cantidad', this.value)" />
           </div>
           <div class="field-group">
             <label style="font-size:11px;">Precio Unitario Base (S/ sin decimales)</label>
-            <input type="number" step="1" value="${it.precioPen}" oninput="updateQuoteItemField(${idx}, 'precioPen', this.value)" />
+            <input type="number" step="1" value="${it.precioPen}" ${!canEdit ? 'disabled' : ''} oninput="updateQuoteItemField(${idx}, 'precioPen', this.value)" />
           </div>
         </div>
       </div>
@@ -5877,161 +6293,129 @@
     const clientRuc = (document.getElementById('qtClientRuc')?.value || '').trim();
     const contactName = (document.getElementById('qtContactName')?.value || 'Gerencia').trim();
     const validity = document.getElementById('qtValidity')?.value || '15 días calendario';
-    const docType = document.getElementById('qtDocType')?.value || 'dosier';
+    const tplId = document.getElementById('qtDocType')?.value || 'dosier_corporativo';
+    const tpl = PROPOSAL_TEMPLATES.find(x => x.id === tplId) || PROPOSAL_TEMPLATES[0];
     const clauses = (document.getElementById('qtClauses')?.value || '').trim();
     const calc = computeQuoteNumbers();
+    const kit = getTenantBrandKit(state.activeTenantId);
     const todayFormatted = new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
-    const issuerName = state.tenant?.nombre_empresa || 'Kinetio Studio';
+    const pColor = kit.colorPrimario || '#6B1FB1';
+    const sColor = kit.colorSecundario || '#0F172A';
 
-    const presentationPagesHtml = docType === 'dosier' ? `
+    const logoBlockHtml = kit.logoDataUrl
+      ? `<img src="${kit.logoDataUrl}" alt="Logo" style="max-width:44px; max-height:44px; object-fit:contain;" />`
+      : (state.activeTenantId === state.homeTenantId
+          ? `<svg width="28" height="28" viewBox="0 0 120 120" fill="none">
+              <path d="M52 14H26C19.3726 14 14 19.3726 14 26V94C14 100.627 19.3726 106 26 106H94C100.627 106 106 100.627 106 94V44" stroke="${pColor}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M38 32V88" stroke="${pColor}" stroke-width="11" stroke-linecap="round"/>
+              <path d="M40 62L84 26" stroke="${pColor}" stroke-width="11" stroke-linecap="round"/>
+              <path d="M52 54L86 88" stroke="${pColor}" stroke-width="11" stroke-linecap="round"/>
+            </svg>`
+          : `<span style="font-size:22px; font-weight:800; color:${pColor};">${escapeHtml((kit.nombreMarca || 'E').charAt(0).toUpperCase())}</span>`
+        );
+
+    const introSectionHtml = tpl.showIntro ? `
       <div class="section">
-        <div class="section-tag">01 · QUIÉNES SOMOS Y QUÉ HACEMOS</div>
-        <h2>Transformamos la gestión comercial en un motor autónomo</h2>
-        <p class="lead">
-          <strong>Kinetio Studio</strong> es un Venture Studio y laboratorio de arquitectura tecnológica con sede en Lima, Perú. Diseñamos software empresarial ágil, de curva de aprendizaje menor a 15 minutos y libre de la sobreingeniería de los sistemas tradicionales.
-        </p>
-        <div class="grid-3">
-          <div class="info-box">
-            <h4>Cero "CRM Cementerio"</h4>
-            <p>Eliminamos formularios interminables. Nuestro motor de Inteligencia Artificial captura datos directamente desde chats de WhatsApp, correos o imágenes.</p>
+        <div class="section-tag">${escapeHtml(tpl.introTag || '01 · PRESENTACIÓN')}</div>
+        <h2>${escapeHtml(tpl.introTitle || '')}</h2>
+        <p class="lead">${escapeHtml(tpl.introLead || '')}</p>
+        ${Array.isArray(tpl.cards) && tpl.cards.length ? `
+          <div class="grid-3">
+            ${tpl.cards.map(c => `
+              <div class="info-box">
+                <h4>${escapeHtml(c.title)}</h4>
+                <p>${escapeHtml(c.desc)}</p>
+              </div>
+            `).join('')}
           </div>
-          <div class="info-box">
-            <h4>Arquitectura CRM → ERP → ARM</h4>
-            <p>Empieza ordenando tus ventas hoy y activa módulos de inventario, cobranzas o servicios conforme tu empresa escala, sin migrar de sistema.</p>
-          </div>
-          <div class="info-box">
-            <h4>Cobro Justo por Empresa</h4>
-            <p>No castigamos tu crecimiento cobrando por cada usuario individual. Nuestros planes incluyen paquetes amplios de equipo e IA integrada.</p>
+        ` : ''}
+      </div>
+      ${Array.isArray(tpl.steps) && tpl.steps.length ? `
+        <div class="section">
+          <div class="section-tag">${escapeHtml(tpl.stepsTag || '02 · METODOLOGÍA')}</div>
+          <h2>${escapeHtml(tpl.stepsTitle || '')}</h2>
+          <div class="grid-2">
+            ${tpl.steps.map((st, i) => `
+              <div class="step-card">
+                <span class="step-num">${i + 1}</span>
+                <div>
+                  <h4>${escapeHtml(st.title)}</h4>
+                  <p>${escapeHtml(st.desc)}</p>
+                </div>
+              </div>
+            `).join('')}
           </div>
         </div>
-      </div>
-
-      <div class="section">
-        <div class="section-tag">02 · CÓMO FUNCIONA KINETIO CORE ARM</div>
-        <h2>Cuatro pilares operativos conectados en tiempo real</h2>
-        <div class="grid-2">
-          <div class="step-card">
-            <span class="step-num">1</span>
-            <div>
-              <h4>Captura Multimodal con IA</h4>
-              <p>Pega un chat o foto de tarjeta; el Agente Capturador extrae empresa, RUC/DNI, contacto y agenda el seguimiento automáticamente.</p>
-            </div>
-          </div>
-          <div class="step-card">
-            <span class="step-num">2</span>
-            <div>
-              <h4>Pipeline Kanban & Ficha 360°</h4>
-              <p>Visualiza cada oportunidad por etapa, centraliza contactos, notas y escribe por WhatsApp en 1 clic con mensajes redactados por IA.</p>
-            </div>
-          </div>
-          <div class="step-card">
-            <span class="step-num">3</span>
-            <div>
-              <h4>Calendario Colaborativo Anti-Cruces</h4>
-              <p>Agenda reuniones Online o Presenciales (con dirección y referencia) detectando automáticamente cruces de horario en tu equipo.</p>
-            </div>
-          </div>
-          <div class="step-card">
-            <span class="step-num">4</span>
-            <div>
-              <h4>Guardián Postventa & Upgrade</h4>
-              <p>Monitoreo proactivo de cartera para alertar clientes fríos antes de que se pierdan y detectar oportunidades de ampliación de cuenta.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-tag">03 · MATRIZ DE PLANES Y CAPACIDADES</div>
-        <h2>Soluciones diseñadas para cada etapa de crecimiento</h2>
-        <table class="clean-table">
-          <thead>
-            <tr>
-              <th>Capacidad / Módulo</th>
-              <th>Plan Start<br><small>S/ 79 · $23/mes</small></th>
-              <th style="background:#F5EEFF; color:#6B1FB1;">Plan Pro (Recomendado)<br><small>S/ 139 · $40/mes</small></th>
-              <th>Plan Business<br><small>S/ 299 · $86/mes</small></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td>Usuarios incluidos</td><td>Hasta 3 usuarios</td><td><strong>Hasta 10 usuarios</strong></td><td><strong>Usuarios Ilimitados</strong></td></tr>
-            <tr><td>Base de Clientes y Leads</td><td>Hasta 1,000</td><td><strong>Ilimitados</strong></td><td><strong>Ilimitados</strong></td></tr>
-            <tr><td>Pipeline Kanban + Ficha 360° + Calendario Equipo</td><td>Incluido</td><td><strong>Incluido</strong></td><td><strong>Incluido</strong></td></tr>
-            <tr><td>Agentes ARM con Inteligencia Artificial</td><td>50 capturas/mes</td><td><strong>4 Agentes Ilimitados</strong></td><td><strong>4 Agentes Ilimitados + API</strong></td></tr>
-            <tr><td>Módulos ERP Plug & Play (Cotizador PDF, Inventario)</td><td>Opcional</td><td><strong>1 Módulo incluido</strong></td><td><strong>Todos los módulos incluidos</strong></td></tr>
-            <tr><td>Almacenamiento Cloud y Soporte</td><td>5 GB · Email</td><td><strong>25 GB · Prioritario</strong></td><td><strong>100 GB · VIP 24/7</strong></td></tr>
-          </tbody>
-        </table>
-      </div>
+      ` : ''}
     ` : '';
+
+    const econTag = tpl.showIntro ? (tpl.steps?.length ? '03 · PROPUESTA ECONÓMICA' : '02 · PROPUESTA ECONÓMICA') : 'DETALLE ECONÓMICO';
+    const condTag = tpl.showIntro ? (tpl.steps?.length ? '04 · CONDICIONES COMERCIALES' : '03 · CONDICIONES COMERCIALES') : 'CONDICIONES COMERCIALES';
 
     const htmlDoc = `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>Propuesta Comercial — ${escapeHtml(clientName)} | Kinetio Core</title>
+  <title>${escapeHtml(tpl.docTitle)} — ${escapeHtml(clientName)} | ${escapeHtml(kit.nombreMarca)}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap');
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Inter', sans-serif; color: #0F172A; background: #FFFFFF; line-height: 1.55; padding: 36px 44px; max-width: 960px; margin: 0 auto; }
-    .print-bar { background: #F5EEFF; border: 1px solid #DFC6FF; padding: 12px 18px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
-    .btn-print { background: #6B1FB1; color: #FFF; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 22px; border-bottom: 2px solid #6B1FB1; margin-bottom: 26px; }
+    body { font-family: 'Inter', sans-serif; color: ${sColor}; background: #FFFFFF; line-height: 1.55; padding: 36px 44px; max-width: 960px; margin: 0 auto; }
+    .print-bar { background: #F8FAFC; border: 1px solid #CBD5E1; padding: 12px 18px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; }
+    .btn-print { background: ${pColor}; color: #FFF; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 20px; border-bottom: 3px solid ${pColor}; margin-bottom: 24px; }
     .brand { display: flex; align-items: center; gap: 14px; }
-    .logo-box { width: 48px; height: 48px; border: 2px solid #E2E8F0; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
-    .brand h1 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800; color: #0F172A; }
-    .brand span { font-size: 11px; font-weight: 700; color: #6B1FB1; letter-spacing: 0.12em; text-transform: uppercase; }
+    .logo-box { width: 52px; height: 52px; border: 1.5px solid #E2E8F0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #FFF; }
+    .brand h1 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800; color: ${sColor}; }
+    .brand span { font-size: 11px; font-weight: 700; color: ${pColor}; letter-spacing: 0.1em; text-transform: uppercase; display: block; }
     .doc-meta { text-align: right; font-size: 12px; color: #475569; }
-    .doc-meta strong { display: block; font-size: 15px; color: #6B1FB1; margin-bottom: 2px; }
-    .client-banner { background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #6B1FB1; border-radius: 10px; padding: 16px 20px; margin-bottom: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; }
-    .section { margin-bottom: 30px; }
-    .section-tag { font-size: 11px; font-weight: 800; color: #6B1FB1; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
-    h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; margin-bottom: 10px; color: #0F172A; }
-    .lead { font-size: 14px; color: #334155; margin-bottom: 16px; }
+    .doc-meta strong { display: block; font-size: 14px; color: ${pColor}; margin-bottom: 2px; }
+    .client-banner { background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid ${pColor}; border-radius: 10px; padding: 16px 20px; margin-bottom: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; }
+    .section { margin-bottom: 26px; }
+    .section-tag { font-size: 11px; font-weight: 800; color: ${pColor}; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+    h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; margin-bottom: 10px; color: ${sColor}; }
+    .lead { font-size: 13.5px; color: #334155; margin-bottom: 16px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
     .info-box { border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px; background: #FFFFFF; }
-    .info-box h4 { font-size: 13px; color: #6B1FB1; margin-bottom: 6px; }
+    .info-box h4 { font-size: 13px; color: ${pColor}; margin-bottom: 6px; }
     .info-box p { font-size: 12px; color: #475569; }
     .step-card { display: flex; gap: 12px; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px; align-items: flex-start; }
-    .step-num { width: 26px; height: 26px; border-radius: 50%; background: #6B1FB1; color: #FFF; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .step-num { width: 26px; height: 26px; border-radius: 50%; background: ${pColor}; color: #FFF; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .step-card h4 { font-size: 13px; margin-bottom: 4px; }
     .step-card p { font-size: 12px; color: #475569; }
     .clean-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
-    .clean-table th { background: #F1F5F9; padding: 10px 12px; text-align: left; border-bottom: 2px solid #CBD5E1; font-weight: 700; }
+    .clean-table th { background: #F1F5F9; padding: 10px 12px; text-align: left; border-bottom: 2px solid ${pColor}; font-weight: 700; }
     .clean-table td { padding: 10px 12px; border-bottom: 1px solid #E2E8F0; vertical-align: top; }
     .totals-wrap { display: flex; justify-content: flex-end; margin-top: 16px; }
     .totals-box { width: 320px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px 18px; font-size: 13px; }
     .totals-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
-    .totals-final { display: flex; justify-content: space-between; padding-top: 8px; border-top: 2px solid #6B1FB1; font-size: 16px; font-weight: 800; color: #6B1FB1; margin-top: 6px; }
+    .totals-final { display: flex; justify-content: space-between; padding-top: 8px; border-top: 2px solid ${pColor}; font-size: 16px; font-weight: 800; color: ${pColor}; margin-top: 6px; }
     .clauses-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; font-size: 12px; color: #334155; white-space: pre-line; }
-    .footer { margin-top: 34px; padding-top: 14px; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; font-size: 11px; color: #64748B; }
+    .sign-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 32px; }
+    .sign-box { border-top: 1.5px solid #94A3B8; padding-top: 8px; font-size: 12px; color: #475569; }
+    .sign-box strong { display: block; color: ${sColor}; font-size: 13px; }
+    .footer { margin-top: 30px; padding-top: 12px; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; font-size: 11px; color: #64748B; gap: 12px; flex-wrap: wrap; }
     @media print { .print-bar { display: none; } body { padding: 16px; } }
   </style>
 </head>
 <body>
   <div class="print-bar">
-    <span style="font-size:13px; font-weight:600; color:#6B1FB1;">Vista previa lista — Haz clic en Imprimir y elige "Guardar como PDF"</span>
+    <span style="font-size:13px; font-weight:600; color:${pColor};">Modelo: ${escapeHtml(tpl.name)} · Haz clic en Imprimir y elige "Guardar como PDF"</span>
     <button class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
   </div>
 
   <div class="header">
     <div class="brand">
-      <div class="logo-box">
-        <svg width="28" height="28" viewBox="0 0 120 120" fill="none">
-          <path d="M52 14H26C19.3726 14 14 19.3726 14 26V94C14 100.627 19.3726 106 26 106H94C100.627 106 106 100.627 106 94V44" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M38 32V88" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round"/>
-          <path d="M40 62L84 26" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round"/>
-          <path d="M52 54L86 88" stroke="#6B1FB1" stroke-width="11" stroke-linecap="round"/>
-        </svg>
-      </div>
+      <div class="logo-box">${logoBlockHtml}</div>
       <div>
-        <h1>Kinetio Core</h1>
-        <span>CRM / ARM / ERP · BY KINETIO STUDIO</span>
+        <h1>${escapeHtml(kit.nombreMarca)}</h1>
+        ${kit.eslogan ? `<span>${escapeHtml(kit.eslogan)}</span>` : ''}
+        ${kit.rucEmisor ? `<div style="font-size:11px; color:#64748B;">RUC: ${escapeHtml(kit.rucEmisor)}</div>` : ''}
       </div>
     </div>
     <div class="doc-meta">
-      <strong>${docType === 'dosier' ? 'PRESENTACIÓN Y PROPUESTA COMERCIAL' : 'PROPUESTA ECONÓMICA'}</strong>
+      <strong>${escapeHtml(tpl.docTitle)}</strong>
       <div>Fecha: ${todayFormatted}</div>
       <div>Validez: ${escapeHtml(validity)}</div>
     </div>
@@ -6044,17 +6428,17 @@
       ${clientRuc ? `<div>RUC / DNI: ${escapeHtml(clientRuc)}</div>` : ''}
     </div>
     <div>
-      <div style="color:#64748B; font-size:11px; text-transform:uppercase; font-weight:700;">Atención & Emisor</div>
+      <div style="color:#64748B; font-size:11px; text-transform:uppercase; font-weight:700;">Atención & Ejecutivo</div>
       <div>Atención: <strong>${escapeHtml(contactName)}</strong></div>
-      <div>Ejecutivo: ${escapeHtml(state.profile?.nombre_completo || 'Dirección Comercial')} · ${escapeHtml(issuerName)}</div>
+      <div>Ejecutivo: ${escapeHtml(kit.firmaNombre)} · ${escapeHtml(kit.nombreMarca)}</div>
     </div>
   </div>
 
-  ${presentationPagesHtml}
+  ${introSectionHtml}
 
   <div class="section">
-    <div class="section-tag">${docType === 'dosier' ? '04 · PROPUESTA ECONÓMICA PERSONALIZADA' : 'DETALLE ECONÓMICO'}</div>
-    <h2>Inversión y Alcance Contratado (${calc.currency})</h2>
+    <div class="section-tag">${econTag}</div>
+    <h2>Inversión y Alcance (${calc.currency})</h2>
     <table class="clean-table">
       <thead>
         <tr>
@@ -6095,13 +6479,24 @@
   </div>
 
   <div class="section">
-    <div class="section-tag">${docType === 'dosier' ? '05 · ALCANCES, CONDICIONES Y REVISIÓN ANUAL' : 'CONDICIONES COMERCIALES'}</div>
+    <div class="section-tag">${condTag}</div>
     <div class="clauses-box">${escapeHtml(clauses)}</div>
   </div>
 
+  <div class="sign-grid">
+    <div class="sign-box">
+      <strong>${escapeHtml(kit.firmaNombre)}</strong>
+      <span>${escapeHtml(kit.firmaCargo)} · ${escapeHtml(kit.nombreMarca)}</span>
+    </div>
+    <div class="sign-box">
+      <strong>Conformidad y Aceptación</strong>
+      <span>${escapeHtml(clientName)} · Firma / Nombre / Fecha</span>
+    </div>
+  </div>
+
   <div class="footer">
-    <span>Kinetio Studio · San Miguel, Lima, Perú · kinetiostudio.com</span>
-    <span>contacto@kinetiostudio.com · WhatsApp: +51 942 135 455 · Kinetio Core</span>
+    <span>${escapeHtml(kit.pieContacto)}</span>
+    <span>Generado con Kinetio Core</span>
   </div>
 </body>
 </html>`;
@@ -6176,7 +6571,7 @@
             <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
               <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
               <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
-                <strong>Versión Activa:</strong> Kinetio Core v1.2.0 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
+                <strong>Versión Activa:</strong> Kinetio Core v1.3.0 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
                 <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
               </div>
               <div>
