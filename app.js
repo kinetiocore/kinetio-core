@@ -3,7 +3,7 @@
 
   const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
-  const APP_VERSION = '1.3.4';
+  const APP_VERSION = '1.3.5';
   const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   // Estado Global Único de Kinetio Core
@@ -578,6 +578,12 @@
     document.getElementById('authScreen').classList.add('hidden');
     document.getElementById('appShell').classList.remove('hidden');
 
+    // Pintar el título exacto de la pestaña actual al instante (evita parpadeo de "Resumen Ejecutivo")
+    try {
+      const earlyHash = parseRouteFromHash().route || sessionStorage.getItem('kinetio_last_route') || 'dashboard';
+      applyImmediateRouteTitle(earlyHash);
+    } catch {}
+
     const { data: profile } = await supabase
       .from('profiles')
       .select('*')
@@ -989,6 +995,7 @@
     } catch {}
     renderNavigation();
     toggleMobileSidebar(false);
+    applyImmediateRouteTitle(route);
 
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
@@ -1027,6 +1034,29 @@
     }
   };
 
+  const ROUTE_DEFAULT_TITLES = {
+    dashboard: ['Resumen Ejecutivo & Forecast', 'Proyección ponderada de cierre, ticket promedio (ARPU) y prioridades IA'],
+    agentes_ia: ['Agentes ARM (Inteligencia Autónoma)', 'Tu equipo de especialistas IA con identidad propia operando 24/7'],
+    clientes: ['Directorio de Clientes y Prospectos', 'Importación masiva inteligente y gestión centralizada'],
+    ficha: ['Ficha 360° del Cliente', 'Cargando historial comercial, contactos y tareas...'],
+    pipeline: ['Pipeline Comercial & Forecast Ponderado', 'Arrastra tarjetas entre etapas · Incluye columna de Recontacto Programado'],
+    cotizador: ['Propuestas Ejecutivas & Cotizador PDF (10 Modelos)', 'Elige entre 10 plantillas multi-rubro con tu Kit de Marca'],
+    calendario: ['Calendario Colaborativo de Equipo', 'Identificación por color de usuario y detección automática de cruces'],
+    tareas: ['Tareas & Recontactos Programados', 'Pendientes operativos y alertas de reactivación'],
+    usuarios: ['Equipo & Matriz Granular de Roles', 'Alta, edición, activación y baja de colaboradores'],
+    configuracion: ['Configuración de Rubro, Contexto IA y Módulos ERP', 'Personaliza tu IA, plantilla de rubro y campos personalizados'],
+    ayuda: ['Centro de Ayuda, Onboarding (15 Min) & Soporte IA', 'Guía rápida interactiva y especialista técnico 24/7'],
+    tenants: ['Empresas Clientes (Tenants)', 'Alta, edición de planes, límites y acceso directo de soporte'],
+    modulos_holding: ['Arquitectura Modular Plug & Play', 'Control de módulos ERP disponibles por empresa cliente']
+  };
+
+  function applyImmediateRouteTitle(route) {
+    const pair = ROUTE_DEFAULT_TITLES[route];
+    if (pair) {
+      setTopbar(pair[0], pair[1]);
+    }
+  }
+
   function setTopbar(title, subtitle) {
     document.getElementById('viewTitle').textContent = title;
     document.getElementById('viewSubtitle').textContent = subtitle;
@@ -1036,7 +1066,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio (v1.3.4)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
+    setTopbar('Torre de Control — Kinetio Studio (v1.3.5)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -1064,7 +1094,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">v1.3.4</div>
+          <div class="kpi-value" style="color:var(--success);">v1.3.5</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
@@ -5726,7 +5756,7 @@
     }
     const backup = {
       exported_at: new Date().toISOString(),
-      version: 'Kinetio Core v1.3.4 Enterprise',
+      version: 'Kinetio Core v1.3.5 Enterprise',
       tenant: state.tenant?.nombre_empresa || 'Mi Empresa',
       companies: state.companies,
       tasks: state.tasks,
@@ -6882,7 +6912,7 @@
             <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
               <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
               <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
-                <strong>Versión Activa:</strong> Kinetio Core v1.3.4 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
+                <strong>Versión Activa:</strong> Kinetio Core v1.3.5 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
                 <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
               </div>
               <div class="toolbar">
