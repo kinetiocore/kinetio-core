@@ -885,7 +885,22 @@
     toggleMobileSidebar(false);
 
     const container = document.getElementById('viewContainer');
-    container.innerHTML = `<div class="empty-box"><p>Cargando vista...</p></div>`;
+    container.innerHTML = `
+      <div class="skeleton-view" aria-busy="true" aria-label="Cargando contenido">
+        <div class="skeleton-kpi-grid">
+          <div class="skeleton-kpi-card"><div class="skeleton-box" style="height:12px; width:55%;"></div><div class="skeleton-box" style="height:28px; width:72%;"></div><div class="skeleton-box" style="height:10px; width:45%;"></div></div>
+          <div class="skeleton-kpi-card"><div class="skeleton-box" style="height:12px; width:50%;"></div><div class="skeleton-box" style="height:28px; width:65%;"></div><div class="skeleton-box" style="height:10px; width:40%;"></div></div>
+          <div class="skeleton-kpi-card"><div class="skeleton-box" style="height:12px; width:60%;"></div><div class="skeleton-box" style="height:28px; width:55%;"></div><div class="skeleton-box" style="height:10px; width:48%;"></div></div>
+          <div class="skeleton-kpi-card"><div class="skeleton-box" style="height:12px; width:52%;"></div><div class="skeleton-box" style="height:28px; width:60%;"></div><div class="skeleton-box" style="height:10px; width:42%;"></div></div>
+        </div>
+        <div class="skeleton-panel">
+          <div class="skeleton-box" style="height:18px; width:34%;"></div>
+          <div class="skeleton-box" style="height:14px; width:100%;"></div>
+          <div class="skeleton-box" style="height:14px; width:92%;"></div>
+          <div class="skeleton-box" style="height:14px; width:86%;"></div>
+        </div>
+      </div>
+    `;
 
     if (state.mode === 'holding') {
       if (route === 'dashboard') await renderHoldingDashboard();
@@ -915,7 +930,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio (v1.3.2)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
+    setTopbar('Torre de Control — Kinetio Studio (v1.3.3)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -943,7 +958,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">v1.3.2</div>
+          <div class="kpi-value" style="color:var(--success);">v1.3.3</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
@@ -2030,21 +2045,21 @@
     const container = document.getElementById('viewContainer');
     container.innerHTML = `
       <div class="panel-card">
-        <div class="panel-header">
-          <div class="toolbar" style="flex:1;">
-            <input type="text" id="clientSearchInput" placeholder="Buscar por nombre, razón social, RUC o sede..." style="max-width:300px;" oninput="filterClientsTable()" />
-            <select id="clientSedeFilter" style="width:auto; min-width:160px;" onchange="filterClientsTable()">
-              <option value="all">📍 Todas las Sedes / Locales</option>
+        <div class="panel-header clients-toolbar-header">
+          <div class="clients-filter-group">
+            <input type="text" id="clientSearchInput" placeholder="Buscar nombre, RUC o sede..." oninput="filterClientsTable()" />
+            <select id="clientSedeFilter" onchange="filterClientsTable()">
+              <option value="all">📍 Todas las Sedes</option>
               ${Array.from(new Set(state.companies.map(c => getCompanySede(c.id)))).map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
             </select>
           </div>
           <div class="toolbar">
-            ${perms.canEdit ? `<button class="btn-secondary btn-sm" onclick="openUniversalImporterModal()">📥 Importar Excel / CSV</button>` : ''}
+            ${perms.canEdit ? `<button class="btn-secondary btn-sm btn-nowrap" onclick="openUniversalImporterModal()">📥 Importar Excel / CSV</button>` : ''}
             ${perms.canExport
-              ? `<button class="btn-secondary btn-sm" onclick="exportClientsCSV()">📤 Exportar CSV</button>`
-              : `<span class="badge badge-neutral" title="Solo Admin o Coordinador pueden exportar masivamente">🔒 Exportación protegida</span>`
+              ? `<button class="btn-secondary btn-sm btn-nowrap" onclick="exportClientsCSV()">📤 Exportar CSV</button>`
+              : `<span class="badge badge-neutral btn-nowrap" title="Solo Admin o Coordinador pueden exportar masivamente">🔒 Exportación protegida</span>`
             }
-            ${perms.canEdit ? `<button class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente</button>` : ''}
+            ${perms.canEdit ? `<button class="btn-primary btn-sm btn-nowrap" onclick="openNewClientModal()">+ Nuevo Cliente</button>` : ''}
           </div>
         </div>
         <div id="clientsTableWrapper" class="table-responsive"></div>
@@ -2398,7 +2413,20 @@
     const wrap = document.getElementById('clientsTableWrapper');
     if (!wrap) return;
     if (!list.length) {
-      wrap.innerHTML = `<div class="empty-box"><h4>Sin registros todavía</h4><p>Usa <strong>Importar Excel / CSV</strong> o agrega tu primer prospecto.</p></div>`;
+      const perms = getRolePerms();
+      wrap.innerHTML = `
+        <div class="empty-box">
+          <h4>Sin clientes registrados todavía</h4>
+          <p style="margin-bottom:16px;">Empieza en segundos creando tu primer prospecto, importando un Excel o pegando un chat de WhatsApp.</p>
+          ${perms.canEdit ? `
+            <div class="toolbar" style="justify-content:center;">
+              <button type="button" class="btn-primary btn-sm" onclick="openNewClientModal()">+ Nuevo Cliente</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="openUniversalImporterModal()">📥 Importar Excel / CSV</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="navigateTo('agentes_ia')">⚡ Captura Mágica IA</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
       return;
     }
     wrap.innerHTML = `
@@ -4176,9 +4204,9 @@
 
       <div class="form-row-2" style="align-items:start;">
         <div class="panel-card">
-          <div class="panel-header">
+          <div class="panel-header agent-card-header">
             <h2>🧭 Brújula de Cierre Diario</h2>
-            <button id="btnAgent2" class="btn-primary btn-sm" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Priorizar Hoy</button>
+            <button id="btnAgent2" class="btn-primary btn-sm btn-nowrap" onclick="runDailyPrioritizer('agent2Output', 'btnAgent2')">Priorizar Hoy</button>
           </div>
           <div class="panel-body">
             <p style="font-size:13px; color:var(--text-secondary);">Analiza tus oportunidades activas, recontactos programados y tareas pendientes para indicarte las 3 acciones que más ingresos mueven hoy.</p>
@@ -4187,9 +4215,9 @@
         </div>
 
         <div class="panel-card">
-          <div class="panel-header">
+          <div class="panel-header agent-card-header">
             <h2>🛡️ Centinela de Retención & Expansión</h2>
-            <button id="btnAgent4" class="btn-primary btn-sm" onclick="runGuardianAgent()">Auditar Cartera</button>
+            <button id="btnAgent4" class="btn-primary btn-sm btn-nowrap" onclick="runGuardianAgent()">Auditar Cartera</button>
           </div>
           <div class="panel-body">
             <p style="font-size:13px; color:var(--text-secondary);">Detecta clientes en riesgo de abandono, recontactos listos para reactivar y cuentas listas para subir de plan o módulo.</p>
@@ -4199,16 +4227,17 @@
       </div>
 
       <div class="panel-card">
-        <div class="panel-header">
+        <div class="panel-header agent-card-header">
           <h2>🔮 Oráculo de Cartera (Consulta en Lenguaje Natural)</h2>
-          <button id="btnOracleQuery" class="btn-primary btn-sm" onclick="runPortfolioOracleQuery()">Preguntar a la Cartera</button>
+          <span class="ai-badge-live btn-nowrap">Consulta en Vivo</span>
         </div>
         <div class="panel-body">
-          <p style="font-size:13px; color:var(--text-secondary); margin-bottom:10px;">
+          <p style="font-size:13px; color:var(--text-secondary); margin-bottom:12px;">
             Pregunta en español natural sobre tus clientes, montos, recontactos o etapas (ej. <em>"¿Qué clientes tengo en cotización o negociación y cuánto suman?"</em>).
           </p>
-          <div class="field-group">
-            <input type="text" id="oracleQuestionInput" placeholder="Escribe tu pregunta sobre tu cartera comercial..." />
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="oracleQuestionInput" style="flex:1; min-width:240px;" placeholder="Escribe tu pregunta sobre tu cartera comercial..." />
+            <button id="btnOracleQuery" class="btn-primary btn-sm btn-nowrap" onclick="runPortfolioOracleQuery()">Preguntar a la Cartera</button>
           </div>
           <div id="oracleAnswerBox" class="ai-output-box hidden"></div>
         </div>
@@ -5451,7 +5480,7 @@
               </div>
               <div class="field-group">
                 <label>Principal Diferencial frente a la Competencia</label>
-                <input type="text" id="aiCtxDiferencial" value="${escapeHtml(aiCtx.diferencial || '')}" placeholder="Ej. Cobro fijo por empresa sin castigar por usuario extra + curva de 15 min" />
+                <input type="text" id="aiCtxDiferencial" value="${escapeHtml(aiCtx.diferencial || '')}" placeholder="Ej. Tarifa fija por empresa y adopción en 15 min" />
               </div>
             </div>
             <div style="display:flex; justify-content:flex-end;">
@@ -5467,7 +5496,7 @@
           <span class="badge badge-purple">Rubro Activo: ${escapeHtml(RUBRO_TEMPLATES[activeRubro]?.nombre || 'Estándar Multi-Rubro')}</span>
         </div>
         <div class="panel-body">
-          <div class="modules-grid">
+          <div class="rubros-grid">
             ${Object.entries(RUBRO_TEMPLATES).map(([key, tpl]) => {
               const isSelected = key === activeRubro;
               return `
@@ -5530,13 +5559,18 @@
           ${perms.canManageUsers ? `
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
               <input type="text" id="newCustomFieldLabel" style="flex:1; min-width:220px;" placeholder="Ej. Dirección de entrega, Código cliente, País / Delegación..." />
-              <button type="button" class="btn-primary btn-sm" onclick="addTenantCustomField()">+ Agregar Campo</button>
+              <button type="button" class="btn-primary btn-sm btn-nowrap" onclick="addTenantCustomField()">+ Agregar Campo</button>
             </div>
-          ` : ''}
+          ` : `
+            <div style="display:flex; align-items:center; gap:8px; background:var(--bg-subtle); border:1px solid var(--border-color); padding:10px 14px; border-radius:8px; font-size:12.5px; color:var(--text-secondary); margin-bottom:12px;">
+              <span>🔒</span>
+              <span><strong>Requiere rol Administrador:</strong> Solo un Administrador puede crear o eliminar campos personalizados. Si necesitas uno nuevo, solicítalo al administrador de tu empresa.</span>
+            </div>
+          `}
           ${(() => {
             const cfs = getTenantCustomFields(state.activeTenantId);
             if (!cfs.length) {
-              return `<p style="font-size:13px; color:var(--text-muted);">Aún no has creado campos personalizados. Los que agregues aparecerán automáticamente en cada Ficha 360°.</p>`;
+              return `<p style="font-size:13px; color:var(--text-muted);">${perms.canManageUsers ? 'Aún no has creado campos personalizados. Los que agregues aparecerán automáticamente en cada Ficha 360°.' : 'No hay campos personalizados configurados aún para tu empresa.'}</p>`;
             }
             return `<div style="display:flex; flex-wrap:wrap; gap:8px;">
               ${cfs.map(cf => `
@@ -5586,7 +5620,7 @@
     }
     const backup = {
       exported_at: new Date().toISOString(),
-      version: 'Kinetio Core v1.3.2 Enterprise',
+      version: 'Kinetio Core v1.3.3 Enterprise',
       tenant: state.tenant?.nombre_empresa || 'Mi Empresa',
       companies: state.companies,
       tasks: state.tasks,
@@ -5630,7 +5664,7 @@
   const PROPOSAL_TEMPLATES = [
     {
       id: 'dosier_corporativo',
-      name: '01 · Dosier Ejecutivo Completo',
+      name: '01 · Dosier Ejecutivo',
       docTitle: 'PRESENTACIÓN Y PROPUESTA COMERCIAL',
       summary: 'Incluye Quiénes Somos, Metodología de Trabajo, Propuesta Económica, Condiciones y Firma.',
       showIntro: true,
@@ -5657,7 +5691,7 @@
     },
     {
       id: 'cotizacion_express',
-      name: '02 · Cotización Express (1 Página)',
+      name: '02 · Cotización Express',
       docTitle: 'COTIZACIÓN COMERCIAL',
       summary: 'Formato directo de 1 página, ágil y limpio para envíos rápidos por WhatsApp o correo.',
       showIntro: false,
@@ -5667,7 +5701,7 @@
     },
     {
       id: 'servicios_b2b',
-      name: '03 · Servicios B2B / Consultoría',
+      name: '03 · Servicios B2B',
       docTitle: 'PROPUESTA DE SERVICIOS Y CONSULTORÍA B2B',
       summary: 'Estructura consultiva con diagnóstico, fases de ejecución, entregables y acuerdo de servicio.',
       showIntro: true,
@@ -5693,7 +5727,7 @@
     },
     {
       id: 'suscripcion_saas',
-      name: '04 · Propuesta SaaS / Software Mensual',
+      name: '04 · Propuesta SaaS',
       docTitle: 'PROPUESTA DE SUSCRIPCIÓN DE SOFTWARE (SAAS)',
       summary: 'Enfocado en planes recurrentes, onboarding guiado, propiedad de datos y SLA cloud.',
       showIntro: true,
@@ -5720,7 +5754,7 @@
     },
     {
       id: 'comercio_mayorista',
-      name: '05 · Proforma Comercial / Mayorista',
+      name: '05 · Proforma Mayorista',
       docTitle: 'PROFORMA COMERCIAL Y PEDIDO MAYORISTA',
       summary: 'Ideal para ventas de productos, lotes, stock, condiciones de despacho y garantía.',
       showIntro: true,
@@ -5741,7 +5775,7 @@
     },
     {
       id: 'telecom_isp',
-      name: '06 · Propuesta Telecom / ISP / Conectividad',
+      name: '06 · Telecom / ISP',
       docTitle: 'PROPUESTA TÉCNICO-COMERCIAL DE CONECTIVIDAD / VAS',
       summary: 'Orientada a ISPs, enlaces dedicados, servicios VAS/OTT, factibilidad, instalación y SLA.',
       showIntro: true,
@@ -5767,7 +5801,7 @@
     },
     {
       id: 'agencia_marketing',
-      name: '07 · Agencia Digital / Marketing & Contenido',
+      name: '07 · Agencia / Marketing',
       docTitle: 'PROPUESTA DE ESTRATEGIA DIGITAL Y MARKETING',
       summary: 'Estructura para retainers mensuales, pauta, contenido, métricas y entregables creativos.',
       showIntro: true,
@@ -5788,7 +5822,7 @@
     },
     {
       id: 'eventos_catering',
-      name: '08 · Gastronomía / Eventos & Catering',
+      name: '08 · Eventos & Catering',
       docTitle: 'PROPUESTA DE SERVICIO DE CATERING Y EVENTOS',
       summary: 'Pensada para restaurantes, catering corporativo, reservas, logística y número de asistentes.',
       showIntro: true,
@@ -5809,7 +5843,7 @@
     },
     {
       id: 'proyecto_llave_mano',
-      name: '09 · Proyecto Llave en Mano / Implementación',
+      name: '09 · Llave en Mano',
       docTitle: 'PROPUESTA DE PROYECTO LLAVE EN MANO',
       summary: 'Para obras, instalaciones, desarrollos o implementaciones con pagos por hitos (50/30/20).',
       showIntro: true,
@@ -5835,7 +5869,7 @@
     },
     {
       id: 'renovacion_upgrade',
-      name: '10 · Renovación / Upgrade de Cuenta',
+      name: '10 · Renovación / Upgrade',
       docTitle: 'PROPUESTA DE RENOVACIÓN Y UPGRADE PREFERENCIAL',
       summary: 'Especial para clientes activos que renuevan contrato o escalan a un plan superior.',
       showIntro: true,
@@ -6140,7 +6174,7 @@
               <div class="form-row-2">
                 <div class="field-group">
                   <label>Atención a (Contacto)</label>
-                  <input type="text" id="qtContactName" placeholder="Ej. Gerencia General / Comercial" />
+                  <input type="text" id="qtContactName" placeholder="Ej. Gerencia General" />
                 </div>
                 <div class="field-group">
                   <label>Validez de la Propuesta</label>
@@ -6378,7 +6412,7 @@
       <div style="border:1px solid var(--border-color); border-radius:10px; padding:14px; background:var(--bg-page);">
         <div style="display:flex; justify-content:space-between; gap:10px; margin-bottom:8px;">
           <input type="text" value="${escapeHtml(it.concepto)}" placeholder="Concepto o Servicio" ${!canEdit ? 'disabled' : ''} oninput="updateQuoteItemField(${idx}, 'concepto', this.value)" style="font-weight:600;" />
-          ${canEdit ? `<button type="button" class="btn-secondary btn-sm" title="Guardar en mi catálogo" onclick="saveCurrentItemToCatalog(${idx})">💾 Catálogo</button>` : ''}
+          ${canEdit ? `<button type="button" class="btn-secondary btn-sm btn-nowrap" title="Guardar en mi catálogo" onclick="saveCurrentItemToCatalog(${idx})">💾 Catálogo</button>` : ''}
           ${canEdit ? `<button type="button" class="btn-danger btn-sm" onclick="removeQuoteItem(${idx})">×</button>` : ''}
         </div>
         <div style="margin-bottom:8px;">
@@ -6742,7 +6776,7 @@
             <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
               <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
               <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
-                <strong>Versión Activa:</strong> Kinetio Core v1.3.2 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
+                <strong>Versión Activa:</strong> Kinetio Core v1.3.3 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
                 <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
               </div>
               <div class="toolbar">
