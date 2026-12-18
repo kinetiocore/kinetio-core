@@ -3,6 +3,7 @@
 
   const SUPABASE_URL = 'https://fipcubgwvqabwpplpkvx.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_zaAj4M7TFUD2eTvrBl9jRA_nlRHjxCp';
+  const APP_VERSION = '1.3.4';
   const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   // Estado Global Único de Kinetio Core
@@ -666,8 +667,89 @@
     }
 
     await loadUserMentions();
+
+    // Restaurar modo (Operativo / Holding) y pestaña exacta al recargar (F5)
+    try {
+      const savedMode = sessionStorage.getItem('kinetio_mode');
+      if (savedMode === 'holding' && canAccessHoldingView()) {
+        state.mode = 'holding';
+        document.getElementById('btnModeOperativo')?.classList.remove('active');
+        document.getElementById('btnModeHolding')?.classList.add('active');
+        const pill = document.getElementById('modeIndicatorPill');
+        if (pill) {
+          pill.textContent = 'Torre Holding (Super Admin)';
+          pill.className = 'mode-pill holding';
+        }
+      }
+    } catch {}
+
     renderNavigation();
-    await navigateTo('dashboard');
+
+    const fromHash = parseRouteFromHash();
+    let initialRoute = fromHash.route;
+    let initialParam = fromHash.paramId;
+
+    if (!initialRoute) {
+      try {
+        initialRoute = sessionStorage.getItem('kinetio_last_route') || 'dashboard';
+        initialParam = sessionStorage.getItem('kinetio_last_company_id') || null;
+      } catch {
+        initialRoute = 'dashboard';
+      }
+    }
+    if (initialRoute === 'ficha' && !initialParam) {
+      try { initialParam = sessionStorage.getItem('kinetio_last_company_id') || null; } catch {}
+      if (!initialParam) initialRoute = 'clientes';
+    }
+
+    await navigateTo(initialRoute || 'dashboard', initialParam);
+    startSilentVersionChecker();
+  }
+
+  // Escuchar botones Atrás/Adelante del navegador
+  window.addEventListener('hashchange', () => {
+    if (!state.user) return;
+    const { route, paramId } = parseRouteFromHash();
+    if (route && (route !== state.activeRoute || (paramId && paramId !== state.selectedCompanyId))) {
+      navigateTo(route, paramId);
+    }
+  });
+
+  // Detector silencioso de nuevas actualizaciones desplegadas en Vercel (costo S/ 0)
+  let updateBannerShown = false;
+  function startSilentVersionChecker() {
+    if (window.__kinetioVersionTimer) return;
+    const checkNow = async () => {
+      if (updateBannerShown || document.hidden) return;
+      try {
+        const res = await fetch(`/index.html?vcheck=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const txt = await res.text();
+        const m = txt.match(/<meta\s+name=["']kinetio-version["']\s+content=["']([^"']+)["']/i);
+        const remoteVer = m ? m[1].trim() : null;
+        if (remoteVer && remoteVer !== APP_VERSION) {
+          updateBannerShown = true;
+          showUpdateAvailableBanner(remoteVer);
+        }
+      } catch {}
+    };
+    window.__kinetioVersionTimer = setInterval(checkNow, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkNow();
+    });
+  }
+
+  function showUpdateAvailableBanner(remoteVer) {
+    if (document.getElementById('kinetioUpdateBanner')) return;
+    const banner = document.createElement('div');
+    banner.id = 'kinetioUpdateBanner';
+    banner.style.cssText = 'position:fixed; bottom:20px; left:20px; z-index:90; background:#0F172A; color:#FFFFFF; padding:12px 16px; border-radius:12px; box-shadow:0 12px 28px rgba(15,23,42,0.22); display:flex; align-items:center; gap:12px; font-size:13px; max-width:92vw; border:1px solid #334155;';
+    banner.innerHTML = `
+      <span>✨ <strong>Nueva actualización (v${escapeHtml(remoteVer)})</strong> disponible.</span>
+      <button type="button" onclick="window.location.reload()" style="background:#6B1FB1; color:#FFFFFF; border:none; padding:6px 12px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap;">Actualizar ahora</button>
+      <button type="button" onclick="this.parentElement.remove()" style="background:none; border:none; color:#94A3B8; font-size:16px; cursor:pointer; padding:0 4px;" aria-label="Cerrar">×</button>
+    `;
+    document.body.appendChild(banner);
   }
 
   async function loadTenantContext() {
@@ -792,9 +874,10 @@
   };
 
   // ================= CONMUTADOR MODO DUAL + MODO SOPORTE TENANT =================
-  window.switchWorkspaceMode = async function (newMode) {
+  window.switchWorkspaceMode = async function (newMode, preserveRoute = false) {
     if (!canAccessHoldingView() && newMode === 'holding') return;
     state.mode = newMode;
+    try { sessionStorage.setItem('kinetio_mode', newMode); } catch {}
 
     document.getElementById('btnModeOperativo').classList.toggle('active', newMode === 'operativo');
     document.getElementById('btnModeHolding').classList.toggle('active', newMode === 'holding');
@@ -812,7 +895,7 @@
     }
 
     renderNavigation();
-    await navigateTo('dashboard');
+    if (!preserveRoute) await navigateTo('dashboard');
   };
 
   window.enterSupportTenantView = async function (tenantId) {
@@ -873,14 +956,37 @@
     }).join('');
   }
 
+  function parseRouteFromHash() {
+    const raw = (window.location.hash || '').replace(/^#\/?/, '').trim();
+    if (!raw) return { route: null, paramId: null };
+    const parts = raw.split('/').filter(Boolean);
+    return { route: parts[0] || null, paramId: parts[1] || null };
+  }
+
+  function getValidRoutesForMode(mode) {
+    if (mode === 'holding') return ['dashboard', 'tenants', 'modulos_holding'];
+    return ['dashboard', 'agentes_ia', 'clientes', 'ficha', 'pipeline', 'cotizador', 'calendario', 'tareas', 'usuarios', 'configuracion', 'ayuda'];
+  }
+
   window.navigateTo = async function (route, paramId = null) {
+    const valid = getValidRoutesForMode(state.mode);
+    if (!valid.includes(route)) route = 'dashboard';
     state.activeRoute = route;
+    if (paramId) state.selectedCompanyId = paramId;
+
+    const targetHash = (route === 'ficha' && state.selectedCompanyId)
+      ? `#/ficha/${state.selectedCompanyId}`
+      : `#/${route}`;
+
     try {
-      if (window.location.hash !== `#/${route}`) {
-        window.history.replaceState(null, '', `#/${route}`);
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', targetHash);
+      }
+      sessionStorage.setItem('kinetio_last_route', route);
+      if (state.selectedCompanyId) {
+        sessionStorage.setItem('kinetio_last_company_id', state.selectedCompanyId);
       }
     } catch {}
-    if (paramId) state.selectedCompanyId = paramId;
     renderNavigation();
     toggleMobileSidebar(false);
 
@@ -930,7 +1036,7 @@
   // MODO 1: TORRE DE CONTROL HOLDING (SUPER ADMIN + ENTRAR COMO SOPORTE)
   // =========================================================================
   async function renderHoldingDashboard() {
-    setTopbar('Torre de Control — Kinetio Studio (v1.3.3)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
+    setTopbar('Torre de Control — Kinetio Studio (v1.3.4)', 'Supervisión global de empresas clientes, grupos empresariales, pruebas de 7 días y soporte');
     const { data: tenants } = await supabase.from('tenants').select('*').order('fecha_creacion', { ascending: false });
     state.tenants = tenants || [];
 
@@ -958,7 +1064,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">VERSIÓN & INFRAESTRUCTURA</div>
-          <div class="kpi-value" style="color:var(--success);">v1.3.3</div>
+          <div class="kpi-value" style="color:var(--success);">v1.3.4</div>
           <div class="kpi-foot">Supabase + Vercel + Gemini IA · Costo S/ 0</div>
         </div>
       </div>
@@ -5620,7 +5726,7 @@
     }
     const backup = {
       exported_at: new Date().toISOString(),
-      version: 'Kinetio Core v1.3.3 Enterprise',
+      version: 'Kinetio Core v1.3.4 Enterprise',
       tenant: state.tenant?.nombre_empresa || 'Mi Empresa',
       companies: state.companies,
       tasks: state.tasks,
@@ -6776,7 +6882,7 @@
             <div class="panel-body" style="font-size:13.5px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
               <p>Si necesitas asistencia especializada sobre tu cuenta o ampliación de módulos ERP, nuestro canal oficial de soporte atiende exclusivamente vía correo corporativo protegido:</p>
               <div style="background:var(--bg-subtle); padding:12px 14px; border-radius:8px; border:1px solid var(--border-color); color:var(--text-primary);">
-                <strong>Versión Activa:</strong> Kinetio Core v1.3.3 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
+                <strong>Versión Activa:</strong> Kinetio Core v1.3.4 Enterprise<br><strong>Correo Oficial de Soporte:</strong> soporte@kinetiostudio.com · <strong>WhatsApp:</strong> +51 942 135 455<br>
                 <span style="font-size:12px; color:var(--text-secondary);">Plan Actual: <strong>${escapeHtml((state.tenant?.plan || 'pro').toUpperCase())}</strong> · Incluye diagnóstico remoto seguro</span>
               </div>
               <div class="toolbar">
